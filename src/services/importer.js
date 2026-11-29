@@ -55,7 +55,7 @@ export const isMissingFile = b => b.fileStored === false && !b.remote
 export async function attachFile(book, file, analyzed) {
   const { type, blob, cover, syncKey } = analyzed ?? await analyzeFile(file)
   const hasCover = !!(await getCover(book.id))
-  const updated = { ...book, type, fileName: file.name, size: file.size, syncKey: book.syncKey || syncKey, fileStored: true, source: 'local' }
+  const updated = { ...book, type, fileName: file.name, size: file.size, syncKey: book.syncKey || syncKey, fileStored: true, source: 'local', archived: false, archivedAt: undefined }
   await storeDownload(updated, blob, hasCover ? null : cover)
   requestPersistentStorage()
   return updated

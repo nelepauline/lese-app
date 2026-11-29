@@ -17,6 +17,8 @@ import { SelectionBar, ReactBar } from './HighlightBar.jsx'
 import SyncOffer from '../components/SyncOffer.jsx'
 import { checkForNewerPosition, noteBookmarkDeleted, scheduleSync, useSyncState } from '../services/sync/sync.js'
 import { startTracking } from '../services/stats.js'
+import { partnerOf, handOver, newerPartnerPosition, rememberEpubChapters } from '../services/pairing.js'
+import { timeAgo } from '../lib/format.js'
 import HardcoverLinkSheet, { HardcoverLinkBanner } from '../components/HardcoverLink.jsx'
 import { useHardcover, needsLink, linkBook, pushNow } from '../services/hardcover/hardcover.js'
 import { useCategories, colorOf, listHighlights, createHighlight, updateHighlight, removeHighlight } from '../services/highlights.js'
@@ -41,6 +43,8 @@ export default function Reader({ id }) {
   const [panel, setPanel] = useState(null)    // 'toc' | 'search' | 'bookmarks' | 'settings'
   const [chrome, setChrome] = useState(true)  // Leisten oben/unten sichtbar?
   const [bookmarks, setBookmarks] = useState([])
+  const bookmarksRef = useRef([])
+  bookmarksRef.current = bookmarks
   const [cfiLib, setCfiLib] = useState(null)
   const searchState = useRef({ query: '', results: [] })
   const [offer, setOffer] = useState(null)   // anderes Gerät war woanders
@@ -64,6 +68,9 @@ export default function Reader({ id }) {
   const jumping = useRef(false)
   const sync = useSyncState()
   const tracker = useRef(null)   // Lesezeit
+  const [partner, setPartner] = useState(null)       // Buchpaar: passendes Hörbuch
+  const [pairOffer, setPairOffer] = useState(null)   // im Hörbuch weiter? → Angebot
+  const leaveRef = useRef(null)
   const hc = useHardcover()
   const [hcLink, setHcLink] = useState(false)   // Auswahl-Fenster offen
 
@@ -79,6 +86,7 @@ export default function Reader({ id }) {
       if (pendingSave) { const p = pendingSave; pendingSave = null; await saveProgress(id, p) }
       pushNow(id)
     }
+    leaveRef.current = leave
     const onHide = () => { if (document.visibilityState === 'hidden') leave() }
     document.addEventListener('visibilitychange', onHide)
     addEventListener('pagehide', leave)
@@ -91,7 +99,7 @@ export default function Reader({ id }) {
       const offerPromise = checkForNewerPosition(id, progress ?? null).catch(() => null)
       setMeta(book)
       updateBook(id, { lastOpenedAt: Date.now() })
-      setBookmarks(await listBookmarks(id))
+      { const bms = await listBookmarks(id); bookmarksRef.current = bms; setBookmarks(bms) }
 
       const [, CFI] = await Promise.all([
         import('../vendor/foliate-js/view.js'),
@@ -111,15 +119,24 @@ export default function Reader({ id }) {
       // ---- Markierungen zeichnen ----
       const { Overlayer } = await import('../vendor/foliate-js/overlayer.js')
       view.addEventListener('draw-annotation', e => {
-        const { draw, annotation } = e.detail
-        draw(Overlayer.highlight, { color: annotation.color })
+        const { draw, annotation, range } = e.detail
+        if (annotation.kind === 'line') draw(drawBookmarkLine, { block: blockOf(range) })
+        else draw(Overlayer.highlight, { color: annotation.color })
       })
-      // Kapitel geladen → seine Markierungen einzeichnen
+      // Kapitel geladen → seine Markierungen und die Lesezeichen-Linie einzeichnen
       view.addEventListener('create-overlay', e => {
         for (const h of highlightsRef.current)
           if (view.resolveNavigation(h.cfi)?.index === e.detail.index) view.addAnnotation(annotationFor(h))
+        for (const bm of bookmarksRef.current)
+          if (bm.kind === 'line' && view.resolveNavigation(bm.cfi)?.index === e.detail.index) view.addAnnotation({ value: bm.cfi, kind: 'line' })
       })
       view.addEventListener('show-annotation', e => {
+        const line = bookmarksRef.current.find(b => b.kind === 'line' && b.cfi === e.detail.value)
+        if (line) {
+          annotationTapped.current = true
+          if (confirm('Lesezeichen-Linie entfernen?')) removeBookmark(line)
+          return
+        }
         const h = highlightsRef.current.find(x => x.cfi === e.detail.value)
         if (!h) return
         annotationTapped.current = true
@@ -172,6 +189,20 @@ export default function Reader({ id }) {
       // Ohne gespeicherten Stand: am Anfang des eigentlichen Textes beginnen
       await view.init({ lastLocation: progress?.cfi, showTextStart: true })
       if (!alive) return
+      // Vom Hörbuch übergeben (nur Anteil, keine genaue Stelle)
+      if (!progress?.cfi && progress?.fraction > 0) await view.goToFraction(progress.fraction)
+      // Buchpaar: Kapitel-Anfänge merken, Partner und evtl. neuere Hörposition
+      try {
+        const fr = view.getSectionFractions()
+        const flat = []
+        const walk = items => { for (const it of items ?? []) { flat.push(it); walk(it.subitems) } }
+        walk(view.book.toc)
+        const chapterMap = flat.map(it => ({ label: (it.label ?? '').trim(), f: fr[view.resolveNavigation(it.href)?.index] }))
+          .filter(c => c.label && Number.isFinite(c.f))
+        rememberEpubChapters(id, chapterMap)
+      } catch { /* egal */ }
+      partnerOf(book).then(p => { if (alive) setPartner(p) })
+      newerPartnerPosition(id).then(o => { if (alive && o) setPairOffer(o) }).catch(() => {})
       tracker.current = startTracking('read', book)
       setToc(view.book.toc ?? [])
       setReady(true)
@@ -180,7 +211,10 @@ export default function Reader({ id }) {
       if (!alive) { o?.release(); return }
       offerRef.current = o
       setOffer(o)
-      setBookmarks(await listBookmarks(id)) // evtl. neue Lesezeichen von anderen Geräten
+      { // evtl. neue Lesezeichen von anderen Geräten
+        const bms = await listBookmarks(id); bookmarksRef.current = bms; setBookmarks(bms)
+        for (const bm of bms) if (bm.kind === 'line') view.addAnnotation({ value: bm.cfi, kind: 'line' })
+      }
       reloadHighlights()
     }
 
@@ -327,7 +361,7 @@ export default function Reader({ id }) {
   }, [onKey])
 
   // ---- Lesezeichen ----
-  const current = cfiLib && loc && bookmarks.find(b =>
+  const current = cfiLib && loc && bookmarks.find(b => b.kind !== 'line' &&
     cfiLib.compare(b.cfi, loc.startCfi) >= 0 && cfiLib.compare(b.cfi, loc.endCfi) <= 0)
 
   async function toggleBookmark() {
@@ -343,7 +377,33 @@ export default function Reader({ id }) {
   async function removeBookmark(bm) {
     await deleteBookmark(bm.id)
     noteBookmarkDeleted(bm.id)
+    if (bm.kind === 'line') viewRef.current?.deleteAnnotation({ value: bm.cfi })
     setBookmarks(await listBookmarks(id))
+  }
+
+  // Lesezeichen-Linie über der markierten Zeile (es gibt immer nur eine pro Buch –
+  // wie ein echtes Lesebändchen)
+  async function setLineBookmark() {
+    const view = viewRef.current, s = selection
+    if (!view || !s) return
+    const cfi = view.getCFI(s.index, s.range)
+    for (const old of bookmarksRef.current.filter(b => b.kind === 'line')) {
+      await deleteBookmark(old.id); noteBookmarkDeleted(old.id)
+      view.deleteAnnotation({ value: old.cfi })
+    }
+    const ctx = contextOf(s.range)
+    await addBookmark({
+      id: newId(), bookId: id, cfi, kind: 'line', label: loc?.chapter ?? '',
+      excerpt: ((ctx?.pre ? '…' + ctx.pre.slice(-30) : '') + s.text + (ctx?.post ?? '')).slice(0, 140),
+      fraction: loc?.fraction ?? 0, createdAt: Date.now(),
+    })
+    s.doc.getSelection()?.removeAllRanges()
+    setSelection(null)
+    const list = await listBookmarks(id)
+    bookmarksRef.current = list
+    setBookmarks(list)
+    view.addAnnotation({ value: cfi, kind: 'line' })
+    scheduleSync(2000)
   }
 
   function answerOffer(jump) {
@@ -450,6 +510,13 @@ export default function Reader({ id }) {
   }
 
   const goTo = target => { markJump(); viewRef.current?.goTo(target); setPanel(null) }
+
+  // Buchpaar: zum Hörbuch wechseln (Position umrechnen und übergeben)
+  async function switchToAudio() {
+    await leaveRef.current?.()
+    const p = await handOver(id)
+    if (p) navigate(`/listen/${p.id}`)
+  }
   const closePanel = useCallback(() => setPanel(null), [])
 
   return (
@@ -459,6 +526,11 @@ export default function Reader({ id }) {
       <header className="reader-bar reader-top">
         <button className="icon-btn" onClick={() => navigate('/')} aria-label="Zur Bibliothek"><Icon name="back" /></button>
         <div className="reader-title">{meta?.title}</div>
+        {partner && (
+          <button className="icon-btn" onClick={switchToAudio} aria-label="Im Hörbuch weiterhören" title={`Weiterhören: ${partner.title}`}>
+            <Icon name="headphones" />
+          </button>
+        )}
         <button className="icon-btn" onClick={() => setPanel('toc')} aria-label="Inhalt"><Icon name="list" /></button>
         <button className="icon-btn" onClick={() => setPanel('search')} aria-label="Suchen"><Icon name="search" /></button>
         <button className="icon-btn" onClick={() => { setNotebookTab('highlights'); setPanel('notebook') }} aria-label="Notizbuch: Markierungen, Lesezeichen, Bilder" title="Notizbuch">
@@ -480,7 +552,7 @@ export default function Reader({ id }) {
       )}
 
       {selection && !panel && (
-        <SelectionBar categories={categories} onPick={pickCategory} onNote={noteFromSelection}
+        <SelectionBar categories={categories} onPick={pickCategory} onNote={noteFromSelection} onBookmark={setLineBookmark}
           onCancel={() => { selection.doc.getSelection()?.removeAllRanges(); setSelection(null) }} />
       )}
       {reactFor && !selection && !panel && !hlSheet && (
@@ -496,6 +568,19 @@ export default function Reader({ id }) {
       {hcLink && meta && (
         <HardcoverLinkSheet book={meta} onClose={() => setHcLink(false)}
           onDone={hit => setMeta(m => ({ ...m, hardcover: { bookId: hit.id } }))} />
+      )}
+
+      {pairOffer && !offer && (
+        <div className="sync-offer" role="status">
+          <p>
+            <strong>Im Hörbuch warst du weiter</strong>
+            <span className="muted">{Math.round(pairOffer.fraction * 100)} %{pairOffer.chapter ? ` · ${pairOffer.chapter}` : ''} · {timeAgo(pairOffer.updatedAt)}</span>
+          </p>
+          <div className="sync-offer-actions">
+            <button className="btn" onClick={() => setPairOffer(null)}>Hier bleiben</button>
+            <button className="btn btn-primary" onClick={() => { markJump(); viewRef.current?.goToFraction(pairOffer.fraction); setPairOffer(null) }}>Dorthin springen</button>
+          </div>
+        </div>
       )}
 
       {offer && <SyncOffer offer={offer} onJump={() => answerOffer(true)} onStay={() => answerOffer(false)} />}
@@ -541,6 +626,39 @@ export default function Reader({ id }) {
       {panel === 'settings' && <SettingsPanel onClose={closePanel} />}
     </div>
   )
+}
+
+// ---- Lesezeichen-Linie zeichnen ----
+// Absatz (Block), in dem die Markierung liegt – für die Breite der Linie
+function blockOf(range) {
+  try { return range.startContainer.parentElement?.closest('p, li, blockquote, div, h1, h2, h3, h4, h5, h6, td') ?? null } catch { return null }
+}
+// Feine Linie über der Zeile, quer über die Textspalte, mit kleinem Bändchen am Rand.
+// Wird bei jeder Änderung des Layouts neu gezeichnet (rects sind dann aktuell).
+function drawBookmarkLine(rects, { block }) {
+  const ns = 'http://www.w3.org/2000/svg'
+  const g = document.createElementNS(ns, 'g')
+  const r = [...rects].find(x => x.width > 0) ?? rects[0]
+  if (!r) return g
+  // Den Teil des Absatzes finden, der in derselben Spalte liegt wie die Zeile
+  let left = r.left, right = r.right
+  if (block) {
+    const frag = [...block.getClientRects()].find(f => r.left >= f.left - 1 && r.left <= f.right + 1)
+    if (frag) { left = frag.left; right = frag.right }
+  }
+  const y = r.top - 3
+  const line = document.createElementNS(ns, 'line')
+  line.setAttribute('x1', left); line.setAttribute('x2', right)
+  line.setAttribute('y1', y); line.setAttribute('y2', y)
+  line.setAttribute('stroke-width', '2'); line.setAttribute('stroke-linecap', 'round')
+  line.style.stroke = 'var(--bookmark-line, #d9534f)'
+  line.style.opacity = '.85'
+  const ribbon = document.createElementNS(ns, 'path')
+  const x = left - 12
+  ribbon.setAttribute('d', `M${x} ${y - 9} h8 v16 l-4 -3.5 l-4 3.5 z`)
+  ribbon.style.fill = 'var(--bookmark-line, #d9534f)'
+  g.append(line, ribbon)
+  return g
 }
 
 // Etwas Text vor und nach der Markierung (für die Übersicht)

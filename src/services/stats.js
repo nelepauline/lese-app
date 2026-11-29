@@ -5,7 +5,8 @@
 // Eintrag – zusammengezählt wird beim Anzeigen. So gibt es keine Konflikte.
 import { useSyncExternalStore } from 'react'
 
-const LOCAL_KEY = 'lese-app:stats'          // { days: { '2026-11-24': { read, listen } }, books: { bookId: { read, listen, title } } }
+const LOCAL_KEY = 'lese-app:stats'          // { days: { '2026-11-24': { read, listen } }, books: { bookId: { read, listen, title } },
+                                            //   sessions: [{ s, e, b, t, k }] } – Zeiträume (Start/Ende in ms, Buch, Titel, lesen/hören)
 const REMOTE_KEY = 'lese-app:stats-remote'  // { [deviceId]: { name, days, books } } – andere Geräte (Kopie für offline)
 const GOAL_KEY = 'lese-app:stats-goal'      // { minutes, updatedAt }
 
@@ -14,7 +15,13 @@ const save = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)) } 
 
 let local = load(LOCAL_KEY, { days: {}, books: {} })
 let remote = load(REMOTE_KEY, {})
-let goal = load(GOAL_KEY, { minutes: 10, updatedAt: 0 })
+let goal = load(GOAL_KEY, { minutes: 5, updatedAt: 0 })
+// Einmalig: altes Standard-Tagesziel (10 Min.) auf 5 Min. umstellen
+if (!localStorage.getItem('lese-app:goal-v2')) {
+  if (goal.minutes === 10) goal = { minutes: 5, updatedAt: Date.now() }
+  save(GOAL_KEY, goal)
+  try { localStorage.setItem('lese-app:goal-v2', '1') } catch { /* egal */ }
+}
 
 const listeners = new Set()
 let version = 0
@@ -31,7 +38,19 @@ let saveTimer = null
 let onSync = () => {}
 export const setStatsSyncHook = fn => { onSync = fn }
 
+const SESSION_GAP = 3 * 60_000           // kürzere Pausen zählen zur selben Sitzung
+const SESSION_KEEP = 180 * 86_400_000     // Zeiträume ein halbes Jahr aufheben
+
+function addSession(kind, book, seconds) {
+  const now = Date.now(), start = now - seconds * 1000
+  const list = local.sessions ??= []
+  const last = list.at(-1)
+  if (last && last.b === (book?.id ?? null) && last.k === kind && start - last.e < SESSION_GAP) last.e = now
+  else list.push({ s: Math.round(start), e: now, b: book?.id ?? null, t: book?.title ?? '', k: kind })
+}
+
 function add(kind, book, seconds) {
+  addSession(kind, book, seconds)
   const k = dayKey()
   const d = local.days[k] ??= { read: 0, listen: 0 }
   d[kind] += seconds
@@ -49,6 +68,8 @@ export function flush() {
   clearTimeout(saveTimer); saveTimer = null
   if (!dirty) return
   dirty = false
+  const cutoff = Date.now() - SESSION_KEEP
+  if (local.sessions?.length && local.sessions[0].e < cutoff) local.sessions = local.sessions.filter(x => x.e >= cutoff)
   save(LOCAL_KEY, local)
   emit()
   onSync()
@@ -87,7 +108,7 @@ export function setGoal(minutes) {
 }
 
 // ---- Für den Abgleich ----
-export const localStatsForSync = () => ({ days: local.days, books: local.books })
+export const localStatsForSync = () => ({ days: local.days, books: local.books, sessions: local.sessions ?? [] })
 export const goalForSync = () => goal
 export function applyRemoteStats(devices, myId, remoteGoal) {
   const others = Object.fromEntries(Object.entries(devices ?? {}).filter(([id]) => id !== myId))
@@ -154,12 +175,16 @@ function computeStats() {
   }
   const topBooks = Object.values(books).sort((a, b) => total(b) - total(a)).slice(0, 5)
 
+  // Zeiträume aller Geräte (nach Startzeit)
+  const sessions = [local, ...Object.values(remote)].flatMap(src => src.sessions ?? []).sort((a, b) => a.s - b.s)
+
   return {
+    sessions,
     days, goal: goal.minutes, today: days[today] ?? { read: 0, listen: 0 },
     streak, longest, metToday: met(today),
     week: sumSince(dayKey(monday)),
     month: sumSince(dayKey(new Date(now.getFullYear(), now.getMonth(), 1))),
-    all, topBooks,
+    all, topBooks, bookTotals: Object.values(books),
     activeDays: Object.values(days).filter(v => total(v) > 0).length,
   }
 }

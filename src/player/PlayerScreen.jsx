@@ -17,6 +17,8 @@ import { useSyncState } from '../services/sync/sync.js'
 import HardcoverLinkSheet, { HardcoverLinkBanner } from '../components/HardcoverLink.jsx'
 import { useHardcover, needsLink, linkBook, pushNow } from '../services/hardcover/hardcover.js'
 import { getBook } from '../db/db.js'
+import { partnerOf, handOver, newerPartnerPosition } from '../services/pairing.js'
+import { timeAgo } from '../lib/format.js'
 
 const RATES = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5, 1.75, 2]
 const SLEEP_OPTIONS = [5, 15, 30, 45, 60, 90]
@@ -38,6 +40,22 @@ export default function PlayerScreen({ id }) {
   const [hcLink, setHcLink] = useState(false)
   useEffect(() => { getBook(id).then(setHcBook) }, [id, sync.dataVersion])
   useEffect(() => () => { pushNow(id) }, [id])  // Player verlassen → sofort an Hardcover
+
+  // Buchpaar: passendes E-Book, evtl. neuere Leseposition
+  const [partner, setPartner] = useState(null)
+  const [pairOffer, setPairOffer] = useState(null)
+  useEffect(() => {
+    let alive = true
+    getBook(id).then(b => partnerOf(b)).then(p => alive && setPartner(p))
+    newerPartnerPosition(id).then(o => alive && o && setPairOffer(o)).catch(() => {})
+    return () => { alive = false }
+  }, [id])
+  async function switchToReader() {
+    if (audio.playing) audio.pause()
+    await new Promise(r => setTimeout(r, 300)) // Position gespeichert (Pause speichert)
+    const p = await handOver(id)
+    if (p) navigate(`/read/${p.id}`)
+  }
   useEffect(() => { reloadMarks() }, [id, sync.dataVersion]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Anderes Gerät an anderer Stelle? Den lokalen Stand VOR dem Laden merken,
@@ -114,6 +132,11 @@ export default function PlayerScreen({ id }) {
         <button className="icon-btn" onClick={() => navigate('/')} aria-label="Zur Bibliothek"><Icon name="back" /></button>
         <span className="player-top-title">Hörbuch</span>
         <div className="player-top-actions">
+          {partner && (
+            <button className="icon-btn" onClick={switchToReader} aria-label="Im E-Book weiterlesen" title={`Weiterlesen: ${partner.title}`}>
+              <Icon name="book" />
+            </button>
+          )}
           <button className="icon-btn" onClick={() => setCar(true)} aria-label="Autofahr-Modus" title="Autofahr-Modus" disabled={!book}>
             <Icon name="car" />
           </button>
@@ -134,6 +157,18 @@ export default function PlayerScreen({ id }) {
       {hcLink && hcBook && (
         <HardcoverLinkSheet book={hcBook} onClose={() => setHcLink(false)}
           onDone={() => getBook(id).then(setHcBook)} />
+      )}
+      {pairOffer && !offer && book && (
+        <div className="sync-offer" role="status">
+          <p>
+            <strong>Im E-Book warst du weiter</strong>
+            <span className="muted">{Math.round(pairOffer.fraction * 100)} %{pairOffer.chapter ? ` · ${pairOffer.chapter}` : ''} · {timeAgo(pairOffer.updatedAt)}</span>
+          </p>
+          <div className="sync-offer-actions">
+            <button className="btn" onClick={() => setPairOffer(null)}>Hier bleiben</button>
+            <button className="btn btn-primary" onClick={() => { audio.seekTo(pairOffer.fraction * (duration || book.duration || 0)); setPairOffer(null) }}>Dorthin springen</button>
+          </div>
+        </div>
       )}
       {offer && <SyncOffer offer={offer} audio onJump={() => answerOffer(true)} onStay={() => answerOffer(false)} />}
 

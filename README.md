@@ -106,21 +106,38 @@ je sechs bzw. fünf Pastell-Schemata). Im Reader gibt es bei „Seitenfarbe“ z
 - **Autofahr-Modus** (Auto-Symbol oben): große Knöpfe, dunkel, der Bildschirm bleibt an.
   „Merken“ speichert die Stelle mit einem Tipp.
 
+## Buchpaar: Lesen und Hören abwechseln
+Unter „…“ → Buch bearbeiten → **Buchpaar** ein E-Book mit dem passenden Hörbuch verbinden.
+Dann gibt es im Reader oben einen Kopfhörer-Knopf („Weiterhören“) und im Player einen
+Buch-Knopf („Weiterlesen“). Die Position wird über die Kapitel umgerechnet (gleiche Kapitel
+werden an ihren Namen erkannt, z. B. „Erstes Kapitel“ ↔ „Kapitel 1“) – genau auf etwa eine
+halbe Seite. Öffnest du ein Buch, in dessen Partner du weiter warst, bietet die App den Sprung an.
+
+## Archivieren
+„…“ → Buch bearbeiten → **Archivieren** löscht nur die Datei (Speicher frei). Cover, Position,
+Lesezeichen, Markierungen, Notizen, Bilder und Statistik bleiben – im Filter „Archiv“.
+Zum Weiterlesen die Datei einfach wieder hinzufügen.
+
+## Einstellungen
+Das Zahnrad in der Bibliothek öffnet die Einstellungen: Tagesziel für den Streak (Minuten),
+Geräte-Abgleich, Hardcover und Datensicherung.
+
 ## Übersicht und Streak
-Das Flammen-Symbol in der Bibliothek zeigt den Streak und öffnet die Übersicht: Tagesziel,
-letzte 7 Tage, Kalender, Lese- und Hörzeit, meistgelesene Bücher. Lesen zählt, solange
+Das Flammen-Symbol in der Bibliothek zeigt den Streak und öffnet die Übersicht: Tagesziel-Ring,
+letzte 7 Tage, „Wann gelesen“ (Wochenansicht mit Uhrzeiten, Farbe = Buch), Kalender, Zahlen
+und welches Buch wann gelesen wurde. Lesen zählt, solange
 geblättert oder gescrollt wird, Hören, solange das Hörbuch läuft.
 
 ## Datensicherung (z. B. für ein neues App-Icon)
 iOS übernimmt ein neues App-Icon erst, wenn man die App neu zum Home-Bildschirm hinzufügt –
 und löscht dabei ihre Daten. Deshalb vorher sichern:
-1. Pfeil-Symbol → **Datensicherung** → „Sicherung erstellen“ → im Teilen-Menü „In Dateien sichern“.
+1. Zahnrad → **Datensicherung** → „Sicherung erstellen“ → im Teilen-Menü „In Dateien sichern“.
    Enthalten: Bücher-Angaben, Cover, Positionen, Lesezeichen, Markierungen, Notizen, Bilder,
    Statistik, Gerät und alle Einstellungen (Reader, Farbschema, Ansicht) – mit Häkchen auch die
    Anmeldungen für Geräte-Abgleich und Hardcover (dann die Datei privat aufbewahren).
    Nicht enthalten: die Buchdateien.
 2. App vom Home-Bildschirm löschen, Seite in Safari öffnen, neu „Zum Home-Bildschirm“.
-3. Pfeil-Symbol → „Wiederherstellen“ → die Sicherungsdatei wählen.
+3. Zahnrad → „Wiederherstellen“ → die Sicherungsdatei wählen.
 4. Bücher zeigen „Datei fehlt“: über „Hinzufügen“ die Dateien wieder auswählen (auch mehrere
    auf einmal) – sie werden automatisch dem richtigen Buch zugeordnet. Oder auf ein Buch tippen.
 5. Mit Anmeldungen in der Sicherung sind Abgleich und Hardcover sofort wieder verbunden,
@@ -128,7 +145,7 @@ und löscht dabei ihre Daten. Deshalb vorher sichern:
 
 ## 4. Geräte abgleichen (über GitHub)
 Auf **jedem** Gerät einmal einrichten:
-1. In der Bibliothek oben auf das **Pfeil-Symbol** (zwei Pfeile im Kreis) tippen.
+1. In der Bibliothek oben auf das **Zahnrad** (zwei Pfeile im Kreis) tippen.
 2. Einen Namen für das Gerät eingeben (z. B. „iPhone“).
 3. **„GitHub öffnen“** → bei *Expiration* „No expiration“ wählen → ganz unten **Generate token**
    → den Schlüssel (beginnt mit `ghp_`) kopieren.
@@ -162,7 +179,7 @@ sichtbar nur für Follower. Ändern oder Löschen der Markierung ändert bzw. l�
 4. Scopes: `read:me:content`, `read:catalog`, `read:library`, `write:library`.
 5. Die **Client ID** in `src/config.js` bei `HARDCOVER_CLIENT_ID` eintragen (nicht geheim).
 
-Danach in der App: Pfeil-Symbol → „Mit Hardcover anmelden“. Beim ersten Öffnen eines Buchs
+Danach in der App: Zahnrad → „Mit Hardcover anmelden“. Beim ersten Öffnen eines Buchs
 schlägt die App das passende Hardcover-Buch vor; ändern/lösen geht unter „…“ → Buch bearbeiten.
 
 ## 5. Dropbox-Ordner als Bibliothek

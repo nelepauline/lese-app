@@ -3,19 +3,23 @@
 //  - direkt danach → schnell eine Reaktion vergeben
 import { colorOf, REACTIONS } from '../services/highlights.js'
 
-export function SelectionBar({ categories, onPick, onNote, onCancel }) {
+// Großes Feld von unten: große Farbflächen je Kategorie, dazu Lesezeichen und Notiz
+export function SelectionBar({ categories, onPick, onNote, onBookmark, onCancel }) {
   return (
-    <div className="hl-bar" role="toolbar" aria-label="Markieren">
-      <div className="hl-chips">
+    <div className="hl-panel" role="toolbar" aria-label="Markieren">
+      <div className="hl-tiles">
         {categories.map(c => (
-          <button key={c.id} className="hl-chip" onClick={() => onPick(c)}>
-            <span className="hl-dot" style={{ background: colorOf(c.color).chip }} />{c.name}
+          <button key={c.id} className="hl-tile" onClick={() => onPick(c)}
+            style={{ '--tile': colorOf(c.color).mark, '--tile-dot': colorOf(c.color).chip }}>
+            <span className="hl-tile-dot" />
+            <span className="hl-tile-name">{c.name}</span>
           </button>
         ))}
       </div>
-      <div className="hl-bar-actions">
-        <button className="btn small" onClick={onNote}>Notiz</button>
-        <button className="btn small" onClick={onCancel} aria-label="Abbrechen">✕</button>
+      <div className="hl-panel-actions">
+        <button className="btn" onClick={onBookmark}>🔖 Lesezeichen</button>
+        <button className="btn" onClick={onNote}>Notiz</button>
+        <button className="btn" onClick={onCancel} aria-label="Abbrechen">Abbrechen</button>
       </div>
     </div>
   )

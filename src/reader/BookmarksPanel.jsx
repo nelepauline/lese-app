@@ -13,7 +13,7 @@ export function BookmarkList({ bookmarks, onSelect, onDelete }) {
         {bookmarks.map(bm => (
           <li key={bm.id}>
             <button className="bm-item" onClick={() => onSelect(bm.cfi)}>
-              <span className="bm-head">{bm.label || 'Lesezeichen'} · {percent(bm.fraction)}</span>
+              <span className="bm-head">{bm.kind === 'line' ? '🔖 Lesezeichen-Linie · ' : ''}{bm.label || 'Lesezeichen'} · {percent(bm.fraction)}</span>
               {bm.excerpt && <span className="bm-excerpt">{bm.excerpt}</span>}
             </button>
             <button className="icon-btn small" onClick={() => onDelete(bm)} aria-label="Lesezeichen löschen">

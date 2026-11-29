@@ -9,6 +9,7 @@ import Reader from './reader/Reader.jsx'
 import PlayerScreen from './player/PlayerScreen.jsx'
 import MiniPlayer from './player/MiniPlayer.jsx'
 import StatsScreen from './stats/StatsScreen.jsx'
+import SettingsScreen from './settings/SettingsScreen.jsx'
 
 export default function App() {
   const route = useRoute()
@@ -33,6 +34,7 @@ export default function App() {
       {route.view === 'read' && route.id ? <Reader key={route.id} id={route.id} />
         : route.view === 'listen' && route.id ? <PlayerScreen key={route.id} id={route.id} />
         : route.view === 'stats' ? <StatsScreen />
+        : route.view === 'settings' ? <SettingsScreen />
         : <Library />}
       {(route.view === 'library' || route.view === 'stats') && <MiniPlayer />}
     </AudioProvider>

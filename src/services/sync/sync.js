@@ -187,6 +187,11 @@ async function merge(remote, tombs) {
       localChanged = true
     }
 
+    // Buchpaar (E-Book ↔ Hörbuch): die neuere Verbindung gewinnt
+    const lpair = book.pair, rpair = entry.pair
+    if (lpair?.linkedAt && (!rpair || lpair.linkedAt > rpair.linkedAt)) { entry.pair = lpair; changed = true }
+    else if (rpair?.linkedAt && rpair.linkedAt > (lpair?.linkedAt ?? 0)) { await updateBook(book.id, { pair: rpair }); localChanged = true }
+
     // Hardcover-Verknüpfung: die neuere gewinnt
     const lh = book.hardcover, rh = entry.hardcover
     if (lh?.linkedAt && (!rh || lh.linkedAt > rh.linkedAt)) { entry.hardcover = lh; changed = true }
@@ -277,6 +282,7 @@ async function merge(remote, tombs) {
         entry.bookmarks[bm.id] = {
           cfi: bm.cfi, label: bm.label ?? '', excerpt: bm.excerpt ?? '',
           fraction: bm.fraction ?? 0, createdAt: bm.createdAt,
+          ...(bm.kind ? { kind: bm.kind } : {}),
         }
         changed = true
       }

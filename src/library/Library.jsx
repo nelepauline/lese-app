@@ -1,20 +1,18 @@
 // Bibliothek: alle Bücher und Hörbücher mit Cover, Titel, Autor und Fortschritt.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { listBooks, getAllProgress, deleteBook } from '../db/db.js'
+import { listBooks, getAllProgress, deleteBook, setArchived } from '../db/db.js'
 import { importFile, isMissingFile, attachFile, analyzeFile } from '../services/importer.js'
 import { navigate } from '../lib/router.js'
 import { percent, fileSize } from '../lib/format.js'
 import { useAudio } from '../player/AudioProvider.jsx'
 import Cover from '../components/Cover.jsx'
 import Icon from '../components/Icon.jsx'
-import SyncPanel from './SyncPanel.jsx'
 import { useSyncState } from '../services/sync/sync.js'
 import CloudPanel from './CloudPanel.jsx'
 import { useCloudState, download, removeDownload, signIn, clearError, PROVIDER_NAME } from '../services/cloud/cloudLibrary.js'
 import EditBook from './EditBook.jsx'
 import ViewPanel from './ViewPanel.jsx'
 import Plant, { seeded } from './Plant.jsx'
-import Cat from './Cat.jsx'
 import { useStats } from '../services/stats.js'
 import { seriesLabel, seriesNumber, bandLabel } from '../services/bookMeta.js'
 
@@ -63,7 +61,6 @@ export default function Library() {
   const [attachFor, setAttachFor] = useState(null)
   const audio = useAudio()
   const sync = useSyncState()
-  const [showSync, setShowSync] = useState(false)
   const cloud = useCloudState()
   const stats = useStats()
   const [showCloud, setShowCloud] = useState(false)
@@ -130,9 +127,17 @@ export default function Library() {
   }
 
   async function onDelete(book) {
-    if (!confirm(`„${book.title}“ vom Gerät löschen?`)) return
+    if (!confirm(`„${book.title}“ ganz löschen? Markierungen, Notizen und Bilder dieses Buchs gehen verloren (deine Lese-Statistik bleibt). Tipp: „Archivieren“ gibt den Speicher frei und behält alles.`)) return
     if (audio.book?.id === book.id) audio.close()
     await deleteBook(book.id)
+    setEditing(null)
+    refresh()
+  }
+
+  async function onArchive(book, archive) {
+    if (archive && !confirm(`„${book.title}“ archivieren? Die Datei wird vom Gerät gelöscht (Speicher frei). Cover, Position, Markierungen, Notizen und Statistik bleiben – im Filter „Archiv“. Zum Weiterlesen die Datei einfach wieder hinzufügen.`)) return
+    if (audio.book?.id === book.id) audio.close()
+    await setArchived(book.id, archive)
     setEditing(null)
     refresh()
   }
@@ -178,7 +183,9 @@ export default function Library() {
     navigate(book.type === 'audiobook' ? `/listen/${book.id}` : `/read/${book.id}`)
   }
 
-  const visible = (books ?? []).filter(b => filter === 'all' || b.type === filter)
+  const archivedCount = (books ?? []).filter(b => b.archived).length
+  const visible = (books ?? []).filter(b => filter === 'archive' ? b.archived
+    : !b.archived && (filter === 'all' || b.type === filter))
   if (sort === 'title') visible.sort((a, b) => byText(a.title, b.title))
   if (sort === 'author') visible.sort((a, b) => byText(authorSortKey(a.author), authorSortKey(b.author)) || bySeries(a, b))
 
@@ -213,7 +220,7 @@ export default function Library() {
             <Cover book={book} />
             {book.type === 'audiobook' && <span className="badge" title="Hörbuch"><Icon name="headphones" size={14} /></span>}
             {inCloud && dl == null && <span className="badge badge-left" title={`In ${PROVIDER_NAME} – zum Herunterladen tippen`}><Icon name="cloud" size={14} /></span>}
-            {missing && <span className="missing-badge">Datei fehlt</span>}
+            {missing && <span className="missing-badge">{book.archived ? 'Archiv' : 'Datei fehlt'}</span>}
             {dl != null && (
               <div className="download-overlay">
                 <div className="download-ring" style={{ '--p': dl }} />
@@ -228,7 +235,7 @@ export default function Library() {
         <div className="book-meta">
           {missing ? (
             <>
-              <span className="book-percent cloud-size">{p ? `${percent(f)} · ` : ''}Datei fehlt</span>
+              <span className="book-percent cloud-size">{p ? `${percent(f)} · ` : ''}{book.archived ? 'archiviert' : 'Datei fehlt'}</span>
               <button className="icon-btn small" onClick={() => open(book)}
                 aria-label="Datei auswählen" title="Datei auswählen"><Icon name="plus" size={16} /></button>
             </>
@@ -266,7 +273,7 @@ export default function Library() {
             <Cover book={book} />
             {book.type === 'audiobook' && <span className="badge" title="Hörbuch"><Icon name="headphones" size={14} /></span>}
             {inCloud && dl == null && !missing && <span className="badge badge-left"><Icon name="cloud" size={14} /></span>}
-            {missing && <span className="missing-badge">Datei fehlt</span>}
+            {missing && <span className="missing-badge">{book.archived ? 'Archiv' : 'Datei fehlt'}</span>}
             {f > 0 && !inCloud && <div className="shelf-progress"><span style={{ width: `${f * 100}%` }} /></div>}
             {dl != null && (
               <div className="download-overlay">
@@ -290,16 +297,15 @@ export default function Library() {
     while (i < list.length) {
       const seed = seeded(`${groupName}:${r}`)
       const roll = seed % 100
-      // Etwa jede dritte Reihe eine Pflanze, jede vierte eine Katze; bei breiten
-      // Regalen manchmal beides
+      // Etwa jede zweite Reihe eine Pflanze; bei breiten Regalen manchmal zwei
       const deco = []
-      if (columns >= 3 && roll < 35) deco.push({ plant: seed })
-      if (columns >= 3 && (roll >= 60 && roll < 85 || (columns >= 5 && roll < 15))) deco.push({ cat: seed >>> 3 })
+      if (columns >= 3 && roll < 50) deco.push({ plant: seed })
+      if (columns >= 6 && roll < 15) deco.push({ plant: seed >>> 3 })
       const take = columns - deco.length
       const items = list.slice(i, i + take).map(b => ({ book: b }))
       i += take
-      // Freie Plätze am Ende einer kurzen Reihe gern dekorieren
-      if (!deco.length && items.length < columns) deco.push(roll % 2 ? { cat: seed >>> 3 } : { plant: seed })
+      // Freie Plätze am Ende einer kurzen Reihe immer begrünen
+      if (!deco.length && items.length < columns) deco.push({ plant: seed })
       for (const [k, d] of deco.entries()) items.splice((seed >>> (k * 5)) % (items.length + 1), 0, d)
       rows.push(items.slice(0, columns))
       r++
@@ -316,7 +322,6 @@ export default function Library() {
             <div key={i} className="shelf-row">
               <ul className="shelf-books" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
                 {row.map(item => item.book ? renderShelfBook(item.book)
-                  : item.cat != null ? <li key={'cat' + item.cat} className="shelf-plant"><Cat seed={item.cat} /></li>
                   : <li key={'plant' + item.plant} className="shelf-plant"><Plant seed={item.plant} /></li>)}
               </ul>
               <div className="shelf-board" aria-hidden="true" />
@@ -346,8 +351,8 @@ export default function Library() {
             <Icon name="flame" size={20} /> <span>{stats.streak}</span>
           </button>
           <button className={`icon-btn ${sync.connected ? (sync.error ? 'sync-warn' : 'sync-on') : ''}`}
-            onClick={() => setShowSync(true)} aria-label="Geräte abgleichen" title="Geräte abgleichen">
-            <Icon name="sync" />
+            onClick={() => navigate('/settings')} aria-label="Einstellungen" title="Einstellungen (Abgleich, Hardcover, Sicherung)">
+            <Icon name="gear" />
           </button>
           <button className="btn btn-primary btn-add" onClick={() => fileInput.current.click()} disabled={!!busy}
             aria-label="Hinzufügen">
@@ -362,7 +367,7 @@ export default function Library() {
       {books?.length > 0 && (
         <div className="library-tools">
           <nav className="segmented" aria-label="Filter">
-            {FILTERS.map(([key, label]) => (
+            {[...FILTERS, ...(archivedCount ? [['archive', 'Archiv']] : [])].map(([key, label]) => (
               <button key={key} className={filter === key ? 'active' : ''} onClick={() => setFilter(key)}>{label}</button>
             ))}
           </nav>
@@ -408,13 +413,12 @@ export default function Library() {
         </section>
       ))}
 
-      {showSync && <SyncPanel onClose={() => setShowSync(false)} />}
       {showCloud && <CloudPanel onClose={() => setShowCloud(false)} />}
       {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} onSort={setSort} onClose={() => setShowView(false)} />}
       {editing && (
         <EditBook book={editing} allSeries={allSeries} allAuthors={allAuthors} cloudName={PROVIDER_NAME}
           onClose={() => setEditing(null)} onSaved={refresh}
-          onDelete={onDelete} onRemoveDownload={onRemoveDownload} />
+          onDelete={onDelete} onRemoveDownload={onRemoveDownload} onArchive={onArchive} />
       )}
     </div>
   )

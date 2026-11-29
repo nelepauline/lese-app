@@ -1,6 +1,5 @@
-// Einstellungen für den Abgleich zwischen Geräten (über GitHub)
+// Abschnitte der Einstellungsseite: Geräte-Abgleich (GitHub), Hardcover, Datensicherung
 import { useRef, useState } from 'react'
-import Sheet from '../components/Sheet.jsx'
 import { useSyncState, connect, disconnect, renameDevice, syncNow } from '../services/sync/sync.js'
 import { timeAgo } from '../lib/format.js'
 import { createBackup, saveFile, readBackup, restoreBackup } from '../services/backup.js'
@@ -9,7 +8,7 @@ import { useHardcover, signIn as hcSignIn, signOut as hcSignOut, setOptions as h
 const tokenUrl = name =>
   `https://github.com/settings/tokens/new?scopes=gist&description=${encodeURIComponent(`Lesezeit (${name || 'Gerät'})`)}`
 
-export default function SyncPanel({ onClose }) {
+export function SyncSection() {
   const s = useSyncState()
   const [token, setToken] = useState('')
   const [name, setName] = useState(s.deviceName)
@@ -29,7 +28,6 @@ export default function SyncPanel({ onClose }) {
   }
 
   if (!s.connected) return (
-    <Sheet title="Geräte abgleichen" onClose={onClose}>
       <form className="settings sync-panel" onSubmit={onConnect}>
         <p>Gleicht deine Lese- und Hörpositionen und Lesezeichen über dein GitHub-Konto zwischen
           deinen Geräten ab. Die Bücher selbst werden nicht hochgeladen.</p>
@@ -58,9 +56,6 @@ export default function SyncPanel({ onClose }) {
         <p className="muted small">Auf jedem Gerät einmal einrichten – am einfachsten mit je einem eigenen Schlüssel.
           Der Schlüssel bleibt nur auf diesem Gerät gespeichert und erlaubt ausschließlich Zugriff auf Gists.</p>
       </form>
-      <HardcoverSection />
-      <BackupSection />
-    </Sheet>
   )
 
   const status = s.syncing ? 'Gleiche ab …'
@@ -68,7 +63,6 @@ export default function SyncPanel({ onClose }) {
     : s.lastSyncAt ? `Zuletzt abgeglichen ${timeAgo(s.lastSyncAt)}` : ''
 
   return (
-    <Sheet title="Geräte abgleichen" onClose={onClose}>
       <div className="settings sync-panel">
         <p>✓ Verbunden mit GitHub als <b>{s.login}</b></p>
         <p className={`small ${s.error ? 'sync-error' : 'muted'}`}>{status}</p>
@@ -84,20 +78,16 @@ export default function SyncPanel({ onClose }) {
         <p className="muted small">Öffnest du ein Buch, das auf einem anderen Gerät an einer anderen Stelle ist,
           fragt die App, ob du dorthin springen möchtest.</p>
       </div>
-      <HardcoverSection />
-      <BackupSection />
-    </Sheet>
   )
 }
 
 // ---- Hardcover ----
-function HardcoverSection() {
+export function HardcoverSection() {
   const hc = useHardcover()
   const [sending, setSending] = useState(false)
   return (
     <div className="settings sync-panel hc-section">
-      <h3 className="hc-title">Hardcover</h3>
-      {!hc.configured ? (
+            {!hc.configured ? (
         <p className="muted small">Die Verbindung zu Hardcover ist vorbereitet, aber die App ist dort noch nicht
           angemeldet (Client-ID fehlt, siehe Anleitung).</p>
       ) : !hc.signedIn ? (
@@ -136,7 +126,7 @@ function HardcoverSection() {
 }
 
 // ---- Datensicherung ----
-function BackupSection() {
+export function BackupSection() {
   const [logins, setLogins] = useState(true)
   const [busy, setBusy] = useState(null)
   const [msg, setMsg] = useState(null)
@@ -174,8 +164,7 @@ function BackupSection() {
 
   return (
     <div className="settings sync-panel hc-section">
-      <h3 className="hc-title">Datensicherung</h3>
-      <p className="muted small">Sichert Positionen, Markierungen, Notizen, Bilder, Statistik, Gerät und alle Einstellungen
+            <p className="muted small">Sichert Positionen, Markierungen, Notizen, Bilder, Statistik, Gerät und alle Einstellungen
         (Reader, Farbschema, Ansicht) in eine Datei – ohne die Buchdateien. Praktisch, bevor du die App neu zum
         Home-Bildschirm hinzufügst.</p>
       <label className="check">

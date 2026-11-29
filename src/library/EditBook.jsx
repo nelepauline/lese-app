@@ -6,8 +6,9 @@ import Cover from '../components/Cover.jsx'
 import { saveBookMeta } from '../services/bookMeta.js'
 import HardcoverLinkSheet from '../components/HardcoverLink.jsx'
 import { useHardcover, linkOf, unlinkBook } from '../services/hardcover/hardcover.js'
+import { partnerOf, pairBooks, unpair, pairCandidates } from '../services/pairing.js'
 
-export default function EditBook({ book, allSeries, allAuthors, cloudName, onClose, onSaved, onDelete, onRemoveDownload }) {
+export default function EditBook({ book, allSeries, allAuthors, cloudName, onClose, onSaved, onDelete, onRemoveDownload, onArchive }) {
   const [form, setForm] = useState({
     title: book.title ?? '',
     author: book.author ?? '',
@@ -23,6 +24,10 @@ export default function EditBook({ book, allSeries, allAuthors, cloudName, onClo
   const [hcLink, setHcLink] = useState(book.hardcover)
   const [linking, setLinking] = useState(false)
   const link = linkOf({ hardcover: hcLink })
+  const [partner, setPartner] = useState(null)
+  const [pairing, setPairing] = useState(null)   // Kandidaten-Liste offen
+  useEffect(() => { partnerOf(book).then(setPartner) }, [book])
+  const otherLabel = book.type === 'audiobook' ? 'E-Book' : 'Hörbuch'
 
   useEffect(() => () => { if (coverPreview) URL.revokeObjectURL(coverPreview) }, [coverPreview])
 
@@ -100,6 +105,26 @@ export default function EditBook({ book, allSeries, allAuthors, cloudName, onClo
         <p className="muted small">Geändert wird nur die Anzeige in Lesezeit, die Datei selbst bleibt unverändert.
           Mit dem Geräte-Abgleich erscheinen die Änderungen auch auf deinen anderen Geräten.</p>
 
+        <label>Buchpaar</label>
+        <div className="hc-row">
+          <span className="small">{partner ? <>Verbunden mit {otherLabel} <b>{partner.title}</b></> : `Mit dem passenden ${otherLabel} verbinden, um zwischen Lesen und Hören zu wechseln`}</span>
+          <button type="button" className="btn small" onClick={async () => setPairing(await pairCandidates(book))}>{partner ? 'Ändern' : 'Verbinden'}</button>
+          {partner && <button type="button" className="btn small" onClick={async () => { await unpair(book); setPartner(null) }}>Lösen</button>}
+        </div>
+        {pairing && (
+          <div className="pair-list">
+            {!pairing.length && <p className="muted small">Noch kein {otherLabel} in der Bibliothek.</p>}
+            {pairing.map(({ book: b, score }) => (
+              <button type="button" key={b.id} className={`pair-item ${score ? 'match' : ''}`}
+                onClick={async () => { await pairBooks(book, b); setPartner(b); setPairing(null) }}>
+                <b>{b.title}</b>{b.author ? <span className="muted"> · {b.author}</span> : null}
+                {score > 0 && <span className="pair-hint">passt vermutlich</span>}
+              </button>
+            ))}
+            <button type="button" className="btn small" onClick={() => setPairing(null)}>Abbrechen</button>
+          </div>
+        )}
+
         {hc.signedIn && (
           <>
             <label>Hardcover</label>
@@ -115,8 +140,20 @@ export default function EditBook({ book, allSeries, allAuthors, cloudName, onClo
           {book.remote && book.fileStored !== false && (
             <button type="button" className="btn" onClick={() => onRemoveDownload(book)}>Download entfernen</button>
           )}
+          {!book.remote && !book.archived && book.fileStored !== false && (
+            <>
+              <button type="button" className="btn" onClick={() => onArchive(book, true)}>Archivieren</button>
+              <p className="muted small">Löscht nur die Datei (Speicher frei) – Cover, Markierungen, Notizen, Position und Statistik bleiben im „Archiv“.</p>
+            </>
+          )}
+          {book.archived && (
+            <>
+              <button type="button" className="btn" onClick={() => onArchive(book, false)}>Zurück in die Bibliothek</button>
+              <p className="muted small">Zum Lesen danach die Datei über „Hinzufügen“ wieder auswählen – sie wird automatisch zugeordnet.</p>
+            </>
+          )}
           {!book.remote && (
-            <button type="button" className="btn btn-danger" onClick={() => onDelete(book)}>Vom Gerät löschen</button>
+            <button type="button" className="btn btn-danger" onClick={() => onDelete(book)}>Ganz löschen</button>
           )}
           {book.remote && <p className="muted small">Das Buch liegt in {cloudName}.</p>}
         </div>

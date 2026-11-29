@@ -112,6 +112,20 @@ export async function removeDownload(id) {
   await tx.done
 }
 
+// Archivieren: Datei löschen (Speicher frei), alles andere bleibt –
+// Cover, Position, Lesezeichen, Markierungen, Bilder, Statistik.
+export async function setArchived(id, archived) {
+  const d = await db()
+  const tx = d.transaction(['books', 'files'], 'readwrite')
+  const book = await tx.objectStore('books').get(id)
+  if (archived) tx.objectStore('files').delete(id)
+  if (book) tx.objectStore('books').put({
+    ...book, archived, archivedAt: archived ? Date.now() : undefined,
+    ...(archived ? { fileStored: false } : {}),
+  })
+  await tx.done
+}
+
 // ---- Dateien & Cover ----
 export async function putCover(id, blob) {
   return (await db()).put('covers', blob, id)
