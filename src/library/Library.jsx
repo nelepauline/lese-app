@@ -242,6 +242,34 @@ export default function Library() {
     }
   }
 
+  // Langes Drücken auf ein Buch: Auswahl starten (dieses Buch ist gleich markiert)
+  const press = useRef(null)
+  const pressHandlers = book => ({
+    onPointerDown: e => {
+      if (e.button > 0) return
+      const start = { x: e.clientX, y: e.clientY }
+      clearTimeout(press.current?.timer)
+      press.current = {
+        start, fired: false,
+        timer: setTimeout(() => {
+          press.current.fired = true
+          navigator.vibrate?.(15)
+          setSelecting(true)
+          setSelected(s => new Set(s).add(book.id))
+        }, 480),
+      }
+    },
+    onPointerMove: e => {
+      const p = press.current
+      if (p && !p.fired && Math.hypot(e.clientX - p.start.x, e.clientY - p.start.y) > 10) clearTimeout(p.timer)
+    },
+    onPointerUp: () => clearTimeout(press.current?.timer),
+    onPointerCancel: () => clearTimeout(press.current?.timer),
+    onContextMenu: e => e.preventDefault(),
+    // Der Klick nach dem langen Drücken soll das Buch nicht gleich wieder abwählen
+    onClickCapture: e => { if (press.current?.fired) { press.current.fired = false; e.preventDefault(); e.stopPropagation() } },
+  })
+
   function toggleSelect(book) {
     setSelected(s => { const n = new Set(s); n.has(book.id) ? n.delete(book.id) : n.add(book.id); return n })
   }
@@ -314,7 +342,7 @@ export default function Library() {
     const series = view.groupBy === 'series' ? bandLabel(book) : seriesLabel(book)
     return (
       <li key={book.id} className={`book-card ${inCloud || missing ? 'in-cloud' : ''} ${selected.has(book.id) ? 'selected' : ''}`}>
-        <button className="book-open" onClick={() => open(book)} disabled={dl != null}>
+        <button className="book-open" onClick={() => open(book)} disabled={dl != null} {...pressHandlers(book)}>
           <div className="cover-wrap">
             <Cover book={book} />
             {selecting && <span className={`select-mark ${selected.has(book.id) ? 'on' : ''}`} aria-hidden="true"><Icon name="check" size={14} /></span>}
@@ -367,7 +395,7 @@ export default function Library() {
     const dl = cloud.downloads[book.id]
     return (
       <li key={book.id} className={`shelf-book ${inCloud ? 'in-cloud' : ''} ${selected.has(book.id) ? 'selected' : ''}`}>
-        <button className="book-open" onClick={() => open(book)} disabled={dl != null}
+        <button className="book-open" onClick={() => open(book)} disabled={dl != null} {...pressHandlers(book)}
           aria-label={book.title} title={[book.title, seriesLabel(book), book.author].filter(Boolean).join(' – ')}>
           <div className="cover-wrap">
             <Cover book={book} />
@@ -488,10 +516,6 @@ export default function Library() {
             ))}
           </nav>
           <div className="tools-right">
-            <button className={`icon-btn ${selecting ? 'active-tool' : ''}`} onClick={() => { setSelecting(s => !s); setSelected(new Set()) }}
-              aria-label="Bücher auswählen" title="Auswählen und verschieben">
-              <Icon name="check" />
-            </button>
             <button className="icon-btn" onClick={() => setShowView(true)} aria-label="Ansicht und Sortieren" title="Ansicht und Sortieren">
               <Icon name={view.layout === 'list' ? 'list' : view.layout === 'shelf' ? 'shelf' : 'grid'} />
             </button>
@@ -534,7 +558,7 @@ export default function Library() {
       ))}
 
       {books?.length > 0 && !visible.length && (
-        <p className="muted shelf-empty">Hier ist noch nichts. Verschieben geht über <b>✓ Auswählen</b> oder beim Buch über „…“.</p>
+        <p className="muted shelf-empty">Hier ist noch nichts. Zum Verschieben ein Buch lange drücken oder beim Buch „…“ antippen.</p>
       )}
 
       {selecting && (

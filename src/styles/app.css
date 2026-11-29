@@ -993,3 +993,6 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .select-actions { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
 .select-actions .btn { min-height: 40px; }
 .shelf-empty { text-align: center; padding: 30px 16px; font-size: 14px; }
+/* langes Drücken: kein iOS-Vorschau-Menü, keine Textauswahl */
+.book-open, .book-open img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.book-open img { pointer-events: none; }

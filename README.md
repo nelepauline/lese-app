@@ -115,7 +115,7 @@ halbe Seite. Öffnest du ein Buch, in dessen Partner du weiter warst, bietet die
 
 ## Regale: Lese ich, Will ich lesen, Archiv
 Oben in der Bibliothek gibt es drei Reiter. „Archiv“ erscheint nur, wenn etwas drin ist.
-Verschieben: beim Buch „…“ → **Regal**, oder ✓ **Auswählen** → Bücher antippen → „→ Will ich lesen“ usw.
+Verschieben: beim Buch „…“ → **Regal**, oder ein Buch **lange drücken** → weitere antippen → „→ Will ich lesen“ usw.
 Der Filter Alle/Bücher/Hörbücher ist im Ansicht-Fenster unter „Zeigen“.
 
 ## Archivieren
