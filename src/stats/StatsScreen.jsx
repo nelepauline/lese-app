@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Icon from '../components/Icon.jsx'
 import { navigate } from '../lib/router.js'
 import { useStats, dayKey } from '../services/stats.js'
-import { listBooks } from '../db/db.js'
+import { listBooks, getAllProgress } from '../db/db.js'
 import Cover from '../components/Cover.jsx'
 import Sheet from '../components/Sheet.jsx'
 
@@ -57,7 +57,8 @@ export default function StatsScreen() {
       </section>
 
       <WeekChart days={s.days} goalSec={goalSec} />
-      <MonthCovers sessions={s.sessions} />
+      <FinishedYear />
+      <MonthCovers sessions={s.sessions} days={s.days} goalSec={goalSec} />
       <WeekTimeline sessions={s.sessions} />
       <Calendar days={s.days} goalSec={goalSec} />
 
@@ -330,7 +331,7 @@ function useBookGroups() {
   }, [books])
 }
 
-function MonthCovers({ sessions }) {
+function MonthCovers({ sessions, days: dayTotals, goalSec }) {
   const [offset, setOffset] = useState(0)
   const [openDay, setOpenDay] = useState(null)
   const { resolve } = useBookGroups()
@@ -378,22 +379,28 @@ function MonthCovers({ sessions }) {
         {cells.map((d, i) => {
           if (!d) return <span key={'x' + i} />
           const k = dayKey(d), list = entries(k)
+          const sec = total(dayTotals[k])
+          const state = sec >= goalSec ? 'goal' : (sec > 0 || list.length) ? 'read' : 'none'
           return (
-            <button key={k} className={`month-day ${k === todayKey ? 'today' : ''} ${list.length ? 'has' : ''}`}
+            <button key={k} className={`month-day ${state} ${k === todayKey ? 'today' : ''} ${list.length ? 'has' : ''}`}
               disabled={!list.length} onClick={() => setOpenDay(k)}
               aria-label={`${d.getDate()}.${list.length ? ': ' + list.map(e => e.book.title).join(', ') : ''}`}>
               <span className="month-num">{d.getDate()}</span>
               {list.length > 0 && (
-                <span className={`month-stack n${Math.min(list.length, 3)}`}>
-                  {list.slice(0, 3).reverse().map((e, j, arr) => (
-                    <span key={e.book.id} className="month-cover" style={{ '--i': arr.length - 1 - j }}><Cover book={e.book} /></span>
+                <span className="month-covers">
+                  {list.slice(0, 4).map(e => (
+                    <span key={e.book.id} className="month-cover"><Cover book={e.book} /></span>
                   ))}
-                  {list.length > 3 && <span className="month-more">+{list.length - 3}</span>}
                 </span>
               )}
             </button>
           )
         })}
+      </div>
+      <div className="month-legend muted small">
+        <span><i className="month-sw goal" />Ziel erreicht</span>
+        <span><i className="month-sw read" />gelesen</span>
+        <span><i className="month-sw none" />nichts</span>
       </div>
       {openDay && (
         <Sheet title={new Date(openDay + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })} onClose={() => setOpenDay(null)}>
@@ -406,6 +413,82 @@ function MonthCovers({ sessions }) {
                   <span className="muted small">{[e.read >= 30 && `Gelesen ${duration(e.read)}`, e.listen >= 30 && `Gehört ${duration(e.listen)}`].filter(Boolean).join(' · ') || duration(e.read + e.listen)}</span>
                 </span>
                 <span className="day-total">{duration(e.read + e.listen)}</span>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
+      )}
+    </section>
+  )
+}
+
+// ---- "Beendet": Bücher pro Monat dieses Jahres, als Balken aus Covern ----
+const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
+
+function FinishedYear() {
+  const [year, setYear] = useState(new Date().getFullYear())
+  const [openMonth, setOpenMonth] = useState(null)
+  const [data, setData] = useState(null)
+  useEffect(() => {
+    Promise.all([listBooks(), getAllProgress()]).then(([books, prog]) => {
+      const bySync = new Map(books.filter(b => b.syncKey).map(b => [b.syncKey, b]))
+      const seen = new Set(), list = []
+      for (const b of books) {
+        if (seen.has(b.id)) continue
+        // Buchpaar nur einmal (mit E-Book-Cover), frühestes Beendet-Datum
+        const partner = b.pair?.partnerKey ? bySync.get(b.pair.partnerKey) : null
+        const members = partner && partner.pair?.partnerKey === b.syncKey ? [b, partner] : [b]
+        members.forEach(m => seen.add(m.id))
+        const when = members.map(m => m.finishedAt ?? ((prog[m.id]?.fraction ?? 0) >= 0.98 ? prog[m.id].updatedAt : null)).filter(Boolean)
+        if (!when.length) continue
+        list.push({ book: members.find(m => m.type === 'epub') ?? b, at: Math.min(...when) })
+      }
+      setData(list)
+    })
+  }, [])
+  if (!data) return null
+  const inYear = data.filter(x => new Date(x.at).getFullYear() === year).sort((a, b) => a.at - b.at)
+  const months = MONTHS.map((_, m) => inYear.filter(x => new Date(x.at).getMonth() === m))
+  const years = [...new Set(data.map(x => new Date(x.at).getFullYear()))]
+  const minYear = Math.min(new Date().getFullYear(), ...years)
+
+  return (
+    <section className="stats-card finished">
+      <div className="card-head">
+        <div>
+          <div className="muted small">Beendet</div>
+          <div className="finished-num">{inYear.length}</div>
+          <div className="muted small">{inYear.length === 1 ? 'Buch' : 'Bücher'} {year === new Date().getFullYear() ? 'dieses Jahr' : `in ${year}`}</div>
+        </div>
+        <div className="week-nav">
+          <button className="icon-btn small" onClick={() => setYear(y => y - 1)} disabled={year <= minYear} aria-label="Voriges Jahr"><Icon name="back" size={16} /></button>
+          <span className="muted small">{year}</span>
+          <button className="icon-btn small" onClick={() => setYear(y => y + 1)} disabled={year >= new Date().getFullYear()} aria-label="Nächstes Jahr"><Icon name="back" size={16} style={{ transform: 'scaleX(-1)' }} /></button>
+        </div>
+      </div>
+      <div className="finished-rows">
+        {months.map((list, m) => (
+          <button key={m} className="finished-row" onClick={() => list.length && setOpenMonth(m)} disabled={!list.length}
+            aria-label={`${MONTHS[m]}: ${list.length} ${list.length === 1 ? 'Buch' : 'Bücher'}`}>
+            <span className="finished-month">{MONTHS[m]}</span>
+            <span className="finished-track">
+              {list.length > 0 && (
+                <span className="finished-bar">
+                  {list.map(x => <span key={x.book.id} className="finished-cover"><Cover book={x.book} /></span>)}
+                </span>
+              )}
+            </span>
+          </button>
+        ))}
+      </div>
+      {openMonth != null && (
+        <Sheet title={`${MONTHS[openMonth]} ${year}: ${months[openMonth].length} beendet`} onClose={() => setOpenMonth(null)}>
+          <ul className="day-books">
+            {months[openMonth].map(x => (
+              <li key={x.book.id}>
+                <span className="day-cover"><Cover book={x.book} /></span>
+                <span className="day-info"><b>{x.book.title}</b><span className="muted small">{x.book.author}</span></span>
+                <span className="muted small">{new Date(x.at).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}</span>
               </li>
             ))}
           </ul>

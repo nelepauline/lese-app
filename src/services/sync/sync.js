@@ -187,6 +187,12 @@ async function merge(remote, tombs) {
       localChanged = true
     }
 
+    // Beendet-Datum: das früheste gewinnt
+    if (book.finishedAt && (!entry.finishedAt || book.finishedAt < entry.finishedAt)) { entry.finishedAt = book.finishedAt; changed = true }
+    else if (entry.finishedAt && entry.finishedAt !== book.finishedAt && (!book.finishedAt || entry.finishedAt < book.finishedAt)) {
+      await updateBook(book.id, { finishedAt: entry.finishedAt }); localChanged = true
+    }
+
     // Buchpaar (E-Book ↔ Hörbuch): die neuere Verbindung gewinnt
     const lpair = book.pair, rpair = entry.pair
     if (lpair?.linkedAt && (!rpair || lpair.linkedAt > rpair.linkedAt)) { entry.pair = lpair; changed = true }

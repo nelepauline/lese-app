@@ -858,33 +858,34 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 
 .cal-gap { width: 10px; }
 
-/* ===== Monatskalender mit Covern ===== */
-.month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+/* ===== Monatskalender mit Covern (Cover nebeneinander, nichts verdeckt) ===== */
+.month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
 .month-wd { text-align: center; font-size: 11px; color: var(--muted); padding-bottom: 2px; }
 .month-day {
-  position: relative; aspect-ratio: 2 / 3; border: 0; padding: 0; border-radius: 6px;
-  background: var(--surface-2); color: var(--muted); overflow: visible;
+  position: relative; aspect-ratio: 4 / 5; border: 0; padding: 0; border-radius: 10px;
+  color: var(--fg); overflow: hidden; display: flex; flex-direction: column;
 }
+.month-day.none { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.month-day.read { background: var(--surface-2); }
+.month-day.goal { background: color-mix(in srgb, var(--accent) 32%, var(--surface)); }
 .month-day:disabled { cursor: default; opacity: 1; }
-.month-day.today { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, transparent); }
-.month-num { position: absolute; top: 3px; left: 5px; font-size: 11px; font-variant-numeric: tabular-nums; z-index: 2; }
-.month-day.has .month-num { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
-.month-stack { position: absolute; inset: 0; }
-.month-cover {
-  position: absolute; inset: 0; border-radius: 5px; overflow: hidden;
-  /* gefächert: jedes weitere Buch etwas versetzt und gedreht, damit alle erkennbar bleiben */
-  transform: translateX(calc(var(--i) * 100% * var(--step, 0))) rotate(calc(var(--i) * 5deg));
-  transform-origin: bottom center;
-  box-shadow: 0 1px 3px rgba(0,0,0,.3), -2px 0 4px rgba(0,0,0,.15);
+.month-day.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.month-num { position: absolute; top: 4px; left: 6px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.month-covers {
+  position: absolute; left: 4px; right: 4px; bottom: 4px; height: 58%;
+  display: flex; justify-content: center; align-items: flex-end; gap: 2px;
 }
-/* Bei mehreren Büchern: schmaler und deutlich nebeneinander gefächert */
-.month-stack.n2 .month-cover { inset: 4% 34% 0 0; --step: .52; }
-.month-stack.n3 .month-cover { inset: 6% 44% 0 0; --step: .4; }
-.month-cover .cover { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
-.month-cover .cover-placeholder { padding: 2px; }
-.month-cover .cover-title { font-size: 7px; }
+.month-cover { flex: 0 1 auto; height: 100%; aspect-ratio: 2 / 3; min-width: 0; border-radius: 2px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.month-cover .cover { width: 100%; height: 100%; object-fit: cover; border-radius: 0; box-shadow: none; }
+.month-cover .cover-placeholder { padding: 1px; gap: 0; }
+.month-cover .cover-title { font-size: 5px; }
 .month-cover .cover-author { display: none; }
-.month-more { position: absolute; right: 2px; bottom: 2px; z-index: 3; font-size: 10px; font-weight: 700; color: #fff; background: rgba(0,0,0,.55); border-radius: 6px; padding: 0 4px; }
+.month-legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; }
+.month-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.month-sw { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.month-sw.goal { background: color-mix(in srgb, var(--accent) 32%, var(--surface)); }
+.month-sw.read { background: var(--surface-2); }
+.month-sw.none { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .day-books { list-style: none; margin: 0; padding: 0 16px 8px; display: flex; flex-direction: column; gap: 10px; }
 .day-books li { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; }
 .day-cover { width: 44px; aspect-ratio: 2 / 3; }
@@ -950,3 +951,22 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .storage-list li > span:last-child { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 .storage-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .storage-sub { font-weight: 600; font-size: 13px; margin: 12px 0 6px; }
+
+/* ===== Beendet (Bücher pro Monat) ===== */
+.finished-num { font-size: 40px; font-weight: 700; line-height: 1; color: var(--accent); letter-spacing: -.02em; margin: 2px 0; }
+.finished-rows { display: flex; flex-direction: column; gap: 5px; }
+.finished-row { display: grid; grid-template-columns: 30px 1fr; align-items: center; gap: 8px; background: none; border: 0; padding: 0; color: inherit; text-align: left; }
+.finished-row:disabled { cursor: default; opacity: 1; }
+.finished-month { font-size: 11px; color: var(--muted); }
+.finished-track { height: 34px; border-radius: 6px; background: var(--surface-2); overflow: hidden; display: block; }
+.finished-bar {
+  display: inline-flex; gap: 1px; height: 100%; max-width: 100%;
+  padding: 3px 3px 0; border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 55%, var(--surface));
+}
+/* hochkant nebeneinander; bei sehr vielen Büchern werden sie schmaler */
+.finished-cover { flex: 0 1 21px; min-width: 4px; height: 100%; overflow: hidden; border-radius: 2px 2px 0 0; }
+.finished-cover .cover { width: 100%; height: 100%; object-fit: cover; border-radius: 0; box-shadow: none; }
+.finished-cover .cover-placeholder { padding: 1px; }
+.finished-cover .cover-title { font-size: 5px; }
+.finished-cover .cover-author { display: none; }
