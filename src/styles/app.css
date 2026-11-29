@@ -681,9 +681,10 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 
 .calendar { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr); gap: 3px; }
 .cal-cell { display: block; aspect-ratio: 1; border-radius: 3px; background: var(--surface-2); }
-.cal-cell.l1 { background: color-mix(in srgb, var(--c-read) 25%, var(--surface-2)); }
-.cal-cell.l2 { background: color-mix(in srgb, var(--c-read) 45%, var(--surface-2)); }
-.cal-cell.l3 { background: color-mix(in srgb, var(--c-read) 75%, var(--surface-2)); }
+.cal-cell.lu { background: color-mix(in srgb, var(--muted) 30%, var(--surface-2)); }
+.cal-cell.l1 { background: color-mix(in srgb, var(--c-read) 40%, var(--surface-2)); }
+.cal-cell.l2 { background: color-mix(in srgb, var(--c-read) 60%, var(--surface-2)); }
+.cal-cell.l3 { background: color-mix(in srgb, var(--c-read) 80%, var(--surface-2)); }
 .cal-cell.l4 { background: var(--c-read); }
 .cal-cell.lx { background: transparent; }
 .cal-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
@@ -850,3 +851,41 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .pair-item { text-align: left; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; color: var(--fg); font-size: 14px; }
 .pair-item.match { border-color: var(--accent); }
 .pair-hint { display: block; font-size: 11px; color: var(--accent); margin-top: 2px; }
+
+.cal-gap { width: 10px; }
+
+/* ===== Monatskalender mit Covern ===== */
+.month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.month-wd { text-align: center; font-size: 11px; color: var(--muted); padding-bottom: 2px; }
+.month-day {
+  position: relative; aspect-ratio: 2 / 3; border: 0; padding: 0; border-radius: 6px;
+  background: var(--surface-2); color: var(--muted); overflow: visible;
+}
+.month-day:disabled { cursor: default; opacity: 1; }
+.month-day.today { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, transparent); }
+.month-num { position: absolute; top: 3px; left: 5px; font-size: 11px; font-variant-numeric: tabular-nums; z-index: 2; }
+.month-day.has .month-num { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.month-stack { position: absolute; inset: 0; }
+.month-cover {
+  position: absolute; inset: 0; border-radius: 5px; overflow: hidden;
+  /* gefächert: jedes weitere Buch etwas versetzt und gedreht, damit alle erkennbar bleiben */
+  transform: translateX(calc(var(--i) * 100% * var(--step, 0))) rotate(calc(var(--i) * 5deg));
+  transform-origin: bottom center;
+  box-shadow: 0 1px 3px rgba(0,0,0,.3), -2px 0 4px rgba(0,0,0,.15);
+}
+/* Bei mehreren Büchern: schmaler und deutlich nebeneinander gefächert */
+.month-stack.n2 .month-cover { inset: 4% 34% 0 0; --step: .52; }
+.month-stack.n3 .month-cover { inset: 6% 44% 0 0; --step: .4; }
+.month-cover .cover { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
+.month-cover .cover-placeholder { padding: 2px; }
+.month-cover .cover-title { font-size: 7px; }
+.month-cover .cover-author { display: none; }
+.month-more { position: absolute; right: 2px; bottom: 2px; z-index: 3; font-size: 10px; font-weight: 700; color: #fff; background: rgba(0,0,0,.55); border-radius: 6px; padding: 0 4px; }
+.day-books { list-style: none; margin: 0; padding: 0 16px 8px; display: flex; flex-direction: column; gap: 10px; }
+.day-books li { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; }
+.day-cover { width: 44px; aspect-ratio: 2 / 3; }
+.day-cover .cover-title { font-size: 7px; }
+.day-cover .cover-author { display: none; }
+.day-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.day-info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day-total { font-weight: 600; font-variant-numeric: tabular-nums; }

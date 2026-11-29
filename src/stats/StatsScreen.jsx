@@ -1,9 +1,11 @@
 // Übersicht: Streak, Tagesziel, letzte 7 Tage, Kalender, Zahlen, meistgelesene Bücher.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Icon from '../components/Icon.jsx'
 import { navigate } from '../lib/router.js'
 import { useStats, dayKey } from '../services/stats.js'
-import { useSyncState } from '../services/sync/sync.js'
+import { listBooks } from '../db/db.js'
+import Cover from '../components/Cover.jsx'
+import Sheet from '../components/Sheet.jsx'
 
 const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa']
 
@@ -19,7 +21,6 @@ const addDays = (date, n) => { const d = new Date(date); d.setDate(d.getDate() +
 
 export default function StatsScreen() {
   const s = useStats()
-  const sync = useSyncState()
   const goalSec = s.goal * 60
   const todaySec = total(s.today)
   const ring = Math.min(1, todaySec / goalSec)
@@ -56,6 +57,7 @@ export default function StatsScreen() {
       </section>
 
       <WeekChart days={s.days} goalSec={goalSec} />
+      <MonthCovers sessions={s.sessions} />
       <WeekTimeline sessions={s.sessions} />
       <Calendar days={s.days} goalSec={goalSec} />
 
@@ -69,17 +71,11 @@ export default function StatsScreen() {
             ))}
           </tbody>
         </table>
-        <p className="muted small">An {s.activeDays} {s.activeDays === 1 ? 'Tag' : 'Tagen'} gelesen oder gehört.</p>
       </section>
 
       <BookHistory sessions={s.sessions} totals={s.bookTotals} />
 
 
-      <p className="muted small stats-foot">
-        {sync.connected ? 'Zeiten von allen Geräten zusammengezählt (über den Geräte-Abgleich).'
-          : 'Nur dieses Gerät. Mit dem Geräte-Abgleich werden die Zeiten aller Geräte zusammengezählt.'}
-        {' '}Lesen zählt, solange du blätterst oder scrollst; Hören, solange das Hörbuch läuft.
-      </p>
     </div>
   )
 }
@@ -144,7 +140,8 @@ function Calendar({ days, goalSec }) {
       return { key: k, date: d, future: d > today, sec: total(days[k]) }
     })
   }, [days])
-  const level = sec => !sec ? 0 : sec < goalSec * 0.5 ? 1 : sec < goalSec ? 2 : sec < goalSec * 2 ? 3 : 4
+  // unter dem Tagesziel: nur grau angedeutet – ab Tagesziel farbig, je mehr desto kräftiger
+  const level = sec => !sec ? 0 : sec < goalSec ? 'u' : sec < goalSec * 2 ? 1 : sec < goalSec * 4 ? 2 : sec < goalSec * 8 ? 3 : 4
   const hovered = cells.find(c => c.key === hover)
 
   return (
@@ -163,8 +160,7 @@ function Calendar({ days, goalSec }) {
         ))}
       </div>
       <div className="cal-legend muted small">
-        weniger <span className="cal-cell l0" /><span className="cal-cell l1" /><span className="cal-cell l2" /><span className="cal-cell l3" /><span className="cal-cell l4" /> mehr
-        <span className="cal-note">· ab dem dritten Feld ist das Tagesziel erreicht</span>
+        <span className="cal-cell lu" /> unter Ziel <span className="cal-gap" /> Ziel <span className="cal-cell l1" /><span className="cal-cell l2" /><span className="cal-cell l3" /><span className="cal-cell l4" /> mehr
       </div>
     </section>
   )
@@ -264,8 +260,7 @@ function WeekTimeline({ sessions }) {
           ))}
           {books.length > 6 && <li><i className="sw" style={{ background: 'var(--muted)' }} /><span className="tl-title">Andere</span><span className="muted">{duration(books.slice(6).reduce((n, b) => n + b.sec, 0))}</span></li>}
         </ul>
-      ) : <p className="muted small">In dieser Woche noch nichts gelesen oder gehört.</p>}
-      <p className="muted small">Uhrzeiten werden seit diesem Update aufgezeichnet.</p>
+      ) : null}
     </section>
   )
 }
@@ -307,6 +302,115 @@ function BookHistory({ sessions, totals }) {
           </li>
         ))}
       </ol>
+    </section>
+  )
+}
+
+// ---- Monatskalender mit Covern: an welchen Tagen welches Buch ----
+// Buchpaare (E-Book + Hörbuch) zählen als ein Buch.
+function useBookGroups() {
+  const [books, setBooks] = useState([])
+  useEffect(() => { listBooks().then(setBooks) }, [])
+  return useMemo(() => {
+    const bySync = new Map(books.filter(b => b.syncKey).map(b => [b.syncKey, b]))
+    const byId = new Map(books.map(b => [b.id, b]))
+    const byTitle = new Map(books.map(b => [b.title, b]))
+    // Gruppe je Buch: bei Buchpaaren gemeinsamer Schlüssel, Cover vom E-Book
+    const groupOf = b => {
+      const partner = b.pair?.partnerKey ? bySync.get(b.pair.partnerKey) : null
+      if (!partner) return { key: b.syncKey || b.id, book: b }
+      const key = [b.syncKey, partner.syncKey].sort().join('|')
+      return { key, book: b.type === 'epub' ? b : partner }
+    }
+    const resolve = x => {
+      const b = byId.get(x.b) ?? byTitle.get(x.t)
+      return b ? groupOf(b) : { key: 't:' + (x.t || '?'), book: { id: 't:' + x.t, title: x.t || 'Buch' } }
+    }
+    return { resolve }
+  }, [books])
+}
+
+function MonthCovers({ sessions }) {
+  const [offset, setOffset] = useState(0)
+  const [openDay, setOpenDay] = useState(null)
+  const { resolve } = useBookGroups()
+  const first = new Date(); first.setHours(0, 0, 0, 0); first.setDate(1); first.setMonth(first.getMonth() + offset)
+  const nextMonth = new Date(first); nextMonth.setMonth(first.getMonth() + 1)
+
+  // je Tag: Bücher mit Lese- und Hörzeit
+  const days = useMemo(() => {
+    const out = new Map() // dayKey → Map(groupKey → { book, read, listen })
+    for (const x of sessions) {
+      if (x.e <= first.getTime() || x.s >= nextMonth.getTime()) continue
+      const g = resolve(x)
+      for (let t = new Date(x.s).setHours(0, 0, 0, 0); t < x.e; t = addDays(new Date(t), 1).getTime()) {
+        const s = Math.max(x.s, t), e = Math.min(x.e, addDays(new Date(t), 1).getTime())
+        if (e <= s) continue
+        const k = dayKey(new Date(t))
+        const m = out.get(k) ?? new Map()
+        const o = m.get(g.key) ?? { book: g.book, read: 0, listen: 0 }
+        o[x.k === 'listen' ? 'listen' : 'read'] += (e - s) / 1000
+        m.set(g.key, o)
+        out.set(k, m)
+      }
+    }
+    return out
+  }, [sessions, first.getTime(), resolve]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const lead = (first.getDay() + 6) % 7
+  const count = Math.round((nextMonth - first) / 864e5)
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: count }, (_, i) => addDays(first, i))]
+  const todayKey = dayKey()
+  const entries = k => [...(days.get(k)?.values() ?? [])].sort((a, b) => (b.read + b.listen) - (a.read + a.listen))
+  const monthName = first.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })
+
+  return (
+    <section className="stats-card">
+      <div className="card-head">
+        <h2>{monthName}</h2>
+        <div className="week-nav">
+          <button className="icon-btn small" onClick={() => setOffset(o => o - 1)} aria-label="Voriger Monat"><Icon name="back" size={16} /></button>
+          <button className="icon-btn small" onClick={() => setOffset(o => Math.min(0, o + 1))} disabled={offset === 0} aria-label="Nächster Monat"><Icon name="back" size={16} style={{ transform: 'scaleX(-1)' }} /></button>
+        </div>
+      </div>
+      <div className="month-grid">
+        {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => <span key={d} className="month-wd">{d}</span>)}
+        {cells.map((d, i) => {
+          if (!d) return <span key={'x' + i} />
+          const k = dayKey(d), list = entries(k)
+          return (
+            <button key={k} className={`month-day ${k === todayKey ? 'today' : ''} ${list.length ? 'has' : ''}`}
+              disabled={!list.length} onClick={() => setOpenDay(k)}
+              aria-label={`${d.getDate()}.${list.length ? ': ' + list.map(e => e.book.title).join(', ') : ''}`}>
+              <span className="month-num">{d.getDate()}</span>
+              {list.length > 0 && (
+                <span className={`month-stack n${Math.min(list.length, 3)}`}>
+                  {list.slice(0, 3).reverse().map((e, j, arr) => (
+                    <span key={e.book.id} className="month-cover" style={{ '--i': arr.length - 1 - j }}><Cover book={e.book} /></span>
+                  ))}
+                  {list.length > 3 && <span className="month-more">+{list.length - 3}</span>}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+      {openDay && (
+        <Sheet title={new Date(openDay + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })} onClose={() => setOpenDay(null)}>
+          <ul className="day-books">
+            {entries(openDay).map(e => (
+              <li key={e.book.id}>
+                <span className="day-cover"><Cover book={e.book} /></span>
+                <span className="day-info">
+                  <b>{e.book.title}</b>
+                  <span className="muted small">{[e.read >= 30 && `Gelesen ${duration(e.read)}`, e.listen >= 30 && `Gehört ${duration(e.listen)}`].filter(Boolean).join(' · ') || duration(e.read + e.listen)}</span>
+                </span>
+                <span className="day-total">{duration(e.read + e.listen)}</span>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
+      )}
     </section>
   )
 }
