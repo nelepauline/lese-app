@@ -386,7 +386,8 @@ function MonthCovers({ sessions, days: dayTotals, goalSec }) {
               disabled={!list.length} onClick={() => setOpenDay(k)}
               aria-label={`${d.getDate()}.${list.length ? ': ' + list.map(e => e.book.title).join(', ') : ''}`}>
               <span className="month-num">{d.getDate()}</span>
-              {list.length > 0 && (
+              {/* Cover nur an Tagen, an denen das Tagesziel erreicht wurde */}
+              {state === 'goal' && list.length > 0 && (
                 <span className="month-covers">
                   {list.slice(0, 4).map(e => (
                     <span key={e.book.id} className="month-cover"><Cover book={e.book} /></span>
