@@ -13,6 +13,9 @@ import { useCloudState, download, removeDownload, signIn, clearError, PROVIDER_N
 import EditBook from './EditBook.jsx'
 import ViewPanel from './ViewPanel.jsx'
 import Plant, { seeded } from './Plant.jsx'
+
+// Bei jedem Öffnen der App neue Pflanzen (innerhalb einer Sitzung bleiben sie stehen)
+const PLANT_SALT = Math.floor(Math.random() * 1e9)
 import { useStats } from '../services/stats.js'
 import { seriesLabel, seriesNumber, bandLabel } from '../services/bookMeta.js'
 
@@ -26,7 +29,7 @@ const SORTS = [
   ['recent', 'Zuletzt gelesen'],
   ['title', 'Titel'],
   ['author', 'Autor/in'],
-  ['series', 'Serie'],
+  ['series', 'Reihe (Serie & Band)'],
 ]
 
 // Mindestbreite der Cover (px) und Abstand je Größe – schmal (iPhone) / breit
@@ -37,9 +40,15 @@ const COVER_SIZES = {
 }
 const VIEW_KEY = 'lib-view'
 function loadView() {
-  try { return { layout: 'grid', size: 'medium', ...JSON.parse(localStorage.getItem(VIEW_KEY)) } }
-  catch { return { layout: 'grid', size: 'medium' } }
+  let v
+  try { v = { layout: 'grid', size: 'medium', ...JSON.parse(localStorage.getItem(VIEW_KEY)) } }
+  catch { v = { layout: 'grid', size: 'medium' } }
+  // früher hieß "nach Serie sortieren" automatisch auch "nach Serie gruppieren"
+  if (!v.groupBy) v.groupBy = localStorage.getItem('lib-sort') === 'series' ? 'series' : 'none'
+  return v
 }
+
+export const GROUPS = [['none', 'Keine'], ['author', 'Autor/in'], ['series', 'Serie']]
 
 const byText = (a, b) => (a || '').localeCompare(b || '', 'de', { numeric: true, sensitivity: 'base' })
 // Nachname zuerst sortieren: "Jane Austen" → "Austen Jane"
@@ -67,6 +76,7 @@ export default function Library() {
   const [sort, setSort] = useState(() => localStorage.getItem('lib-sort') || 'recent')
   const [editing, setEditing] = useState(null)
   const [view, setView] = useState(loadView)
+  const [plantTaps, setPlantTaps] = useState({})   // Antippen tauscht die Pflanze
   const [showView, setShowView] = useState(false)
   const [width, setWidth] = useState(0)
   const rootRef = useRef()
@@ -91,9 +101,19 @@ export default function Library() {
   const refresh = useCallback(async () => {
     const [list, prog] = await Promise.all([listBooks(), getAllProgress()])
     // Zuletzt geöffnete zuerst; nie geöffnete Cloud-Bücher alphabetisch dahinter
+    // Buchpaare (E-Book + Hörbuch) als EIN Eintrag: das E-Book, mit dem Hörbuch als "partner"
+    const bySync = new Map(list.filter(b => b.syncKey).map(b => [b.syncKey, b]))
+    const hidden = new Set()
+    const combined = list.map(b => {
+      if (b.type !== 'epub' || !b.pair?.partnerKey) return b
+      const a = bySync.get(b.pair.partnerKey)
+      if (!a || a.type !== 'audiobook' || a.pair?.partnerKey !== b.syncKey) return b
+      hidden.add(a.id)
+      return { ...b, partner: a, epubLastOpenedAt: b.lastOpenedAt || 0, lastOpenedAt: Math.max(b.lastOpenedAt || 0, a.lastOpenedAt || 0) }
+    }).filter(b => !hidden.has(b.id))
     const rank = b => b.lastOpenedAt || (b.fileStored === false ? 0 : b.addedAt)
-    list.sort((a, b) => (rank(b) - rank(a)) || a.title.localeCompare(b.title, 'de'))
-    setBooks(list)
+    combined.sort((a, b) => (rank(b) - rank(a)) || a.title.localeCompare(b.title, 'de'))
+    setBooks(combined)
     setProgress(prog)
   }, [])
 
@@ -171,6 +191,13 @@ export default function Library() {
   }
 
   async function open(book) {
+    // Buchpaar: das zuletzt benutzte Format öffnen (wenn dessen Datei da ist)
+    if (book.partner) {
+      const a = book.partner, { partner: _p, epubLastOpenedAt, ...epub } = book
+      const epubUsable = !isMissingFile(epub), audioUsable = !isMissingFile(a)
+      const preferAudio = audioUsable && (!epubUsable || (a.lastOpenedAt || 0) > (epubLastOpenedAt || 0))
+      book = preferAudio ? a : epub
+    }
     if (isMissingFile(book)) {
       setAttachFor(book)
       attachInput.current.click()
@@ -184,41 +211,53 @@ export default function Library() {
   }
 
   const archivedCount = (books ?? []).filter(b => b.archived).length
+  // Buchpaare erscheinen bei "Bücher" UND bei "Hörbücher"
   const visible = (books ?? []).filter(b => filter === 'archive' ? b.archived
-    : !b.archived && (filter === 'all' || b.type === filter))
+    : !b.archived && (filter === 'all' || b.type === filter || (filter === 'audiobook' && b.partner)))
+  // Sortieren: Reihe = nach Serie und Band, Bücher ohne Serie danach nach Titel
+  const bySeriesOrder = (a, b) => (!a.series) - (!b.series) || byText(a.series, b.series) || bySeries(a, b)
   if (sort === 'title') visible.sort((a, b) => byText(a.title, b.title))
-  if (sort === 'author') visible.sort((a, b) => byText(authorSortKey(a.author), authorSortKey(b.author)) || bySeries(a, b))
+  if (sort === 'author') visible.sort((a, b) => byText(authorSortKey(a.author), authorSortKey(b.author)) || bySeriesOrder(a, b))
+  if (sort === 'series') visible.sort(bySeriesOrder)
 
-  // Nach Serie: Gruppen mit Überschrift, Bücher ohne Serie am Ende
+  // Gruppieren (unabhängig vom Sortieren): nach Autor/in oder Serie, mit Überschrift
   let groups = [{ name: null, books: visible }]
-  if (sort === 'series') {
+  if (view.groupBy === 'series' || view.groupBy === 'author') {
+    const keyOf = view.groupBy === 'series' ? b => b.series || '' : b => (b.author || '').split(',')[0].trim()
     const map = new Map()
     for (const b of visible) {
-      const k = b.series || ''
+      const k = keyOf(b)
       if (!map.has(k)) map.set(k, [])
       map.get(k).push(b)
     }
+    const orderKey = view.groupBy === 'author' ? authorSortKey : x => x
     groups = [...map.entries()]
-      .sort(([a], [b]) => (!a) - (!b) || byText(a, b))
-      .map(([name, list]) => ({ name: name || 'Ohne Serie', books: list.sort(name ? bySeries : (a, b) => byText(a.title, b.title)) }))
+      .sort(([a], [b]) => (!a) - (!b) || byText(orderKey(a), orderKey(b)))
+      .map(([name, list]) => ({ name: name || (view.groupBy === 'series' ? 'Ohne Serie' : 'Ohne Autor/in'), books: list }))
   }
 
   const allSeries = [...new Set((books ?? []).map(b => b.series).filter(Boolean))].sort(byText)
   const allAuthors = [...new Set((books ?? []).map(b => b.author).filter(Boolean))].sort(byText)
 
+  // Buchpaar: neuerer Stand von E-Book und Hörbuch
+  const progressOf = book => {
+    const a = progress[book.id], b = book.partner && progress[book.partner.id]
+    return !b ? a : !a ? b : ((b.updatedAt ?? 0) > (a.updatedAt ?? 0) ? b : a)
+  }
+
   function renderBook(book) {
-    const p = progress[book.id]
+    const p = progressOf(book)
     const f = p?.fraction ?? 0
     const missing = isMissingFile(book)
     const inCloud = book.fileStored === false && !missing
     const dl = cloud.downloads[book.id]
-    const series = sort === 'series' ? bandLabel(book) : seriesLabel(book)
+    const series = view.groupBy === 'series' ? bandLabel(book) : seriesLabel(book)
     return (
       <li key={book.id} className={`book-card ${inCloud || missing ? 'in-cloud' : ''}`}>
         <button className="book-open" onClick={() => open(book)} disabled={dl != null}>
           <div className="cover-wrap">
             <Cover book={book} />
-            {book.type === 'audiobook' && <span className="badge" title="Hörbuch"><Icon name="headphones" size={14} /></span>}
+            {(book.type === 'audiobook' || book.partner) && <span className="badge" title={book.partner ? 'E-Book + Hörbuch' : 'Hörbuch'}><Icon name="headphones" size={14} /></span>}
             {inCloud && dl == null && <span className="badge badge-left" title={`In ${PROVIDER_NAME} – zum Herunterladen tippen`}><Icon name="cloud" size={14} /></span>}
             {missing && <span className="missing-badge">{book.archived ? 'Archiv' : 'Datei fehlt'}</span>}
             {dl != null && (
@@ -260,7 +299,7 @@ export default function Library() {
 
   // Regal: Cover stehen auf Brettern; "…" und Fortschritt liegen auf dem Cover
   function renderShelfBook(book) {
-    const p = progress[book.id]
+    const p = progressOf(book)
     const f = p?.fraction ?? 0
     const missing = isMissingFile(book)
     const inCloud = book.fileStored === false
@@ -271,7 +310,7 @@ export default function Library() {
           aria-label={book.title} title={[book.title, seriesLabel(book), book.author].filter(Boolean).join(' – ')}>
           <div className="cover-wrap">
             <Cover book={book} />
-            {book.type === 'audiobook' && <span className="badge" title="Hörbuch"><Icon name="headphones" size={14} /></span>}
+            {(book.type === 'audiobook' || book.partner) && <span className="badge" title={book.partner ? 'E-Book + Hörbuch' : 'Hörbuch'}><Icon name="headphones" size={14} /></span>}
             {inCloud && dl == null && !missing && <span className="badge badge-left"><Icon name="cloud" size={14} /></span>}
             {missing && <span className="missing-badge">{book.archived ? 'Archiv' : 'Datei fehlt'}</span>}
             {f > 0 && !inCloud && <div className="shelf-progress"><span style={{ width: `${f * 100}%` }} /></div>}
@@ -295,7 +334,7 @@ export default function Library() {
     const rows = []
     let i = 0, r = 0
     while (i < list.length) {
-      const seed = seeded(`${groupName}:${r}`)
+      const seed = seeded(`${groupName}:${r}:${PLANT_SALT}`)
       const roll = seed % 100
       // Etwa jede zweite Reihe eine Pflanze; bei breiten Regalen manchmal zwei
       const deco = []
@@ -322,7 +361,12 @@ export default function Library() {
             <div key={i} className="shelf-row">
               <ul className="shelf-books" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
                 {row.map(item => item.book ? renderShelfBook(item.book)
-                  : <li key={'plant' + item.plant} className="shelf-plant"><Plant seed={item.plant} /></li>)}
+                  : <li key={'plant' + item.plant} className="shelf-plant">
+                      <button className="plant-btn" aria-label="Andere Pflanze"
+                        onClick={() => setPlantTaps(t => ({ ...t, [item.plant]: (t[item.plant] ?? 0) + 1 }))}>
+                        <Plant seed={item.plant + 7 * (plantTaps[item.plant] ?? 0)} />
+                      </button>
+                    </li>)}
               </ul>
               <div className="shelf-board" aria-hidden="true" />
             </div>
@@ -414,7 +458,7 @@ export default function Library() {
       ))}
 
       {showCloud && <CloudPanel onClose={() => setShowCloud(false)} />}
-      {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} onSort={setSort} onClose={() => setShowView(false)} />}
+      {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} onSort={setSort} groups={GROUPS} onClose={() => setShowView(false)} />}
       {editing && (
         <EditBook book={editing} allSeries={allSeries} allAuthors={allAuthors} cloudName={PROVIDER_NAME}
           onClose={() => setEditing(null)} onSaved={refresh}

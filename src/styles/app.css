@@ -298,9 +298,13 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 
 /* ===== Player ===== */
 .player {
-  min-height: 100%;
+  /* fest stehend wie der Reader: die Seite selbst scrollt nicht – sonst lässt iOS
+     den Bereich unter der Statusleiste verschwimmen */
+  position: fixed; inset: 0; overflow-y: auto; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   display: flex; flex-direction: column;
-  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(12px, env(safe-area-inset-left));
+  background: var(--bg);
+  padding: calc(env(safe-area-inset-top) + 4px) max(12px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(12px, env(safe-area-inset-left));
 }
 .player-top { display: flex; align-items: center; justify-content: space-between; min-height: 52px; }
 .player-top-title { font-size: 14px; color: var(--muted); }
@@ -889,3 +893,6 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .day-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .day-info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .day-total { font-weight: 600; font-variant-numeric: tabular-nums; }
+.plant-btn { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.plant-btn:active .plant { transform: scale(.94); }
+.plant { transition: transform .15s; }

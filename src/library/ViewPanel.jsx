@@ -20,7 +20,7 @@ const APPEARANCES = [
   ['dark', 'Dunkel'],
 ]
 
-export default function ViewPanel({ view, onChange, sort, sorts, onSort, onClose }) {
+export default function ViewPanel({ view, onChange, sort, sorts, onSort, groups, onClose }) {
   const s = useSettings()
   const systemDark = useSystemDark()
   const darkNow = s.appearance === 'dark' || (s.appearance === 'auto' && systemDark)
@@ -49,6 +49,13 @@ export default function ViewPanel({ view, onChange, sort, sorts, onSort, onClose
             </div>
           </>
         )}
+
+        <label>Gruppieren</label>
+        <div className="segmented">
+          {groups.map(([key, label]) => (
+            <button key={key} className={view.groupBy === key ? 'active' : ''} onClick={() => onChange({ groupBy: key })}>{label}</button>
+          ))}
+        </div>
 
         <label>Sortieren</label>
         <div className="sort-options">
