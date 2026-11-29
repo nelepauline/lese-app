@@ -55,17 +55,27 @@ export const WOODS = {
   pine:   { label: 'Kiefer', top: '#efd9a7', front: '#d6b16c' },
 }
 const VIEW_KEY = 'lib-view'
-function loadView() {
-  let v
-  try { v = { layout: 'grid', size: 'medium', ...JSON.parse(localStorage.getItem(VIEW_KEY)) } }
-  catch { v = { layout: 'grid', size: 'medium' } }
+// Jeder Reiter (Lese ich / Will ich lesen / Archiv) hat seine eigene Ansicht
+const VIEW_TABS = ['reading', 'want', 'archive']
+function normalizeView(raw) {
+  const v = { layout: 'grid', size: 'medium', ...(raw ?? {}) }
   // früher hieß "nach Serie sortieren" automatisch auch "nach Serie gruppieren"
-  if (!v.groupBy) v.groupBy = localStorage.getItem('lib-sort') === 'series' ? 'series' : 'none'
+  if (!v.groupBy) v.groupBy = v.sort === 'series' ? 'series' : 'none'
+  v.sort ??= 'recent'
   v.caption ??= 'full'        // unter dem Cover: 'full' | 'title' | 'none'
   v.showProgress ??= true
   v.wood ??= 'scheme'
   v.plants ??= true
+  v.format ??= 'all'
   return v
+}
+function loadViews() {
+  let raw = null
+  try { raw = JSON.parse(localStorage.getItem(VIEW_KEY)) } catch { /* egal */ }
+  if (raw?.reading) return Object.fromEntries(VIEW_TABS.map(t => [t, normalizeView(raw[t] ?? raw.reading)]))
+  // alte, gemeinsame Ansicht als Start für alle Reiter übernehmen
+  const base = normalizeView({ ...(raw ?? {}), sort: raw?.sort ?? localStorage.getItem('lib-sort') ?? 'recent' })
+  return Object.fromEntries(VIEW_TABS.map(t => [t, { ...base }]))
 }
 
 export const GROUPS = [['none', 'Keine'], ['author', 'Autor/in'], ['series', 'Serie']]
@@ -95,19 +105,23 @@ export default function Library() {
   const cloud = useCloudState()
   const stats = useStats()
   const [showCloud, setShowCloud] = useState(false)
-  const [sort, setSort] = useState(() => localStorage.getItem('lib-sort') || 'recent')
   const [editing, setEditing] = useState(null)
-  const [view, setView] = useState(loadView)
+  const [views, setViews] = useState(loadViews)
+  // Ansicht des aktuellen Reiters (Archiv nur, wenn es Bücher darin gibt)
+  const viewKey = tab === 'archive' && !(books ?? []).some(b => b.archived) ? 'reading' : tab
+  const view = views[viewKey] ?? views.reading
+  const sort = view.sort
   const [plantTaps, setPlantTaps] = useState({})   // Antippen tauscht die Pflanze
   const [showView, setShowView] = useState(false)
   const [width, setWidth] = useState(0)
   const rootRef = useRef()
 
-  const changeView = changes => setView(v => {
-    const next = { ...v, ...changes }
+  const changeView = changes => setViews(vs => {
+    const next = { ...vs, [viewKey]: { ...(vs[viewKey] ?? vs.reading), ...changes } }
     try { localStorage.setItem(VIEW_KEY, JSON.stringify(next)) } catch { /* egal */ }
     return next
   })
+  const setSort = s => changeView({ sort: s })
 
   // Breite der Bibliothek messen (für Regal-Reihen und Cover-Größe)
   useLayoutEffect(() => {
@@ -140,7 +154,6 @@ export default function Library() {
   }, [])
 
   useEffect(() => { refresh() }, [refresh, cloud.version, sync.dataVersion])
-  useEffect(() => { try { localStorage.setItem('lib-sort', sort) } catch { /* egal */ } }, [sort])
   // Gerade beim Cloud-Dienst angemeldet, aber noch kein Ordner → Auswahl öffnen
   useEffect(() => { if (cloud.justSignedIn && !cloud.folder) setShowCloud(true) }, [cloud.justSignedIn, cloud.folder])
   useEffect(() => { sessionStorage.setItem('lib-tab', tab) }, [tab])
@@ -377,33 +390,38 @@ export default function Library() {
     )
   }
 
-  // Regal-Reihen bauen; manche Reihen bekommen eine kleine Pflanze (immer an
-  // derselben Stelle, damit nichts herumspringt)
-  function shelfRows(list, groupName) {
+  // Genau eine Pflanze pro Reiter-Seite – an zufälliger Reihe und Stelle
+  // (bei jedem Öffnen der App neu, innerhalb einer Sitzung bleibt sie stehen)
+  const plantSeed = seeded(`${viewKey}:${PLANT_SALT}`)
+  const plantAt = (() => {
+    if (!view.plants || view.layout !== 'shelf') return null
+    const counts = groups.map(g => Math.max(1, Math.ceil(g.books.length / columns)))
+    let pick = plantSeed % Math.max(1, counts.reduce((a, b) => a + b, 0))
+    for (let gi = 0; gi < counts.length; gi++) {
+      if (pick < counts[gi]) return { gi, ri: pick }
+      pick -= counts[gi]
+    }
+    return null
+  })()
+
+  function shelfRows(list, plantRow) {
     const rows = []
     let i = 0, r = 0
-    while (i < list.length) {
-      const seed = seeded(`${groupName}:${r}:${PLANT_SALT}`)
-      const roll = seed % 100
-      // Etwa jede zweite Reihe eine Pflanze; bei breiten Regalen manchmal zwei
-      const deco = []
-      if (view.plants && columns >= 3 && roll < 50) deco.push({ plant: seed })
-      if (view.plants && columns >= 6 && roll < 15) deco.push({ plant: seed >>> 3 })
-      const take = columns - deco.length
+    while (i < list.length || (r === plantRow && !rows.length)) {
+      const withPlant = r === plantRow
+      const take = withPlant ? Math.max(1, columns - 1) : columns
       const items = list.slice(i, i + take).map(b => ({ book: b }))
       i += take
-      // Freie Plätze am Ende einer kurzen Reihe immer begrünen
-      if (view.plants && !deco.length && items.length < columns) deco.push({ plant: seed })
-      for (const [k, d] of deco.entries()) items.splice((seed >>> (k * 5)) % (items.length + 1), 0, d)
-      rows.push(items.slice(0, columns))
+      if (withPlant) items.splice((plantSeed >>> 7) % (items.length + 1), 0, { plant: plantSeed })
+      rows.push(items)
       r++
     }
     return rows
   }
 
-  function renderGroup(list, groupName = '') {
+  function renderGroup(list, gi = 0) {
     if (view.layout === 'shelf') {
-      const rows = shelfRows(list, groupName)
+      const rows = shelfRows(list, plantAt?.gi === gi ? plantAt.ri : null)
       return (
         <div className="shelf">
           {rows.map((row, i) => (
@@ -508,10 +526,10 @@ export default function Library() {
         </div>
       )}
 
-      {groups.map(g => (
+      {groups.map((g, gi) => (
         <section key={g.name ?? 'all'} className="book-group">
           {g.name && <h2 className="group-title">{g.name} <span className="muted">{g.books.length}</span></h2>}
-          {renderGroup(g.books, g.name ?? '')}
+          {renderGroup(g.books, gi)}
         </section>
       ))}
 
