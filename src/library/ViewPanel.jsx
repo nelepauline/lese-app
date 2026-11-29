@@ -10,17 +10,20 @@ export const LAYOUTS = [
   ['shelf', 'Regal', 'shelf'],
 ]
 export const SIZES = [
+  ['xs', 'Winzig'],
   ['small', 'Klein'],
   ['medium', 'Mittel'],
   ['large', 'Groß'],
+  ['xl', 'Sehr groß'],
 ]
+const CAPTIONS = [['full', 'Titel & Autor/in'], ['title', 'Nur Titel'], ['none', 'Nichts']]
 const APPEARANCES = [
   ['auto', 'Automatisch'],
   ['light', 'Hell'],
   ['dark', 'Dunkel'],
 ]
 
-export default function ViewPanel({ view, onChange, sort, sorts, onSort, groups, onClose }) {
+export default function ViewPanel({ view, onChange, sort, sorts, onSort, groups, woods, onClose }) {
   const s = useSettings()
   const systemDark = useSystemDark()
   const darkNow = s.appearance === 'dark' || (s.appearance === 'auto' && systemDark)
@@ -42,11 +45,48 @@ export default function ViewPanel({ view, onChange, sort, sorts, onSort, groups,
         {view.layout !== 'list' && (
           <>
             <label>Cover-Größe</label>
-            <div className="segmented">
-              {SIZES.map(([key, label]) => (
-                <button key={key} className={view.size === key ? 'active' : ''} onClick={() => onChange({ size: key })}>{label}</button>
+            <div className="size-options">
+              {SIZES.map(([key, label], i) => (
+                <button key={key} className={view.size === key ? 'active' : ''} onClick={() => onChange({ size: key })} aria-label={label} title={label}>
+                  <span className="size-icon" style={{ '--n': 5 - i }}>{Array.from({ length: [6, 4, 3, 2, 1][i] }, (_, j) => <i key={j} />)}</span>
+                  <span>{label}</span>
+                </button>
               ))}
             </div>
+          </>
+        )}
+
+        {view.layout === 'grid' && (
+          <>
+            <label>Unter dem Cover</label>
+            <div className="segmented">
+              {CAPTIONS.map(([key, label]) => (
+                <button key={key} className={view.caption === key ? 'active' : ''} onClick={() => onChange({ caption: key })}>{label}</button>
+              ))}
+            </div>
+          </>
+        )}
+
+        <label className="check">
+          <input type="checkbox" checked={view.showProgress} onChange={e => onChange({ showProgress: e.target.checked })} />
+          Lesefortschritt anzeigen
+        </label>
+
+        {view.layout === 'shelf' && (
+          <>
+            <label>Regal-Holz</label>
+            <div className="wood-options">
+              {Object.entries(woods).map(([key, w]) => (
+                <button key={key} className={view.wood === key ? 'active' : ''} onClick={() => onChange({ wood: key })}>
+                  <span className="wood-swatch" style={w.top ? { background: `linear-gradient(${w.top} 0 40%, ${w.front} 40%)` } : undefined} />
+                  <span>{w.label}</span>
+                </button>
+              ))}
+            </div>
+            <label className="check">
+              <input type="checkbox" checked={view.plants} onChange={e => onChange({ plants: e.target.checked })} />
+              Pflanzen im Regal
+            </label>
           </>
         )}
 

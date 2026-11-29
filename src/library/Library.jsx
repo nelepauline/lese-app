@@ -33,10 +33,22 @@ const SORTS = [
 ]
 
 // Mindestbreite der Cover (px) und Abstand je Größe – schmal (iPhone) / breit
+// Mindestbreite und Abstand: iPhone etwa 6 / 4 / 3 / 2 / 1 Cover pro Reihe
 const COVER_SIZES = {
+  xs:     { narrow: [46, 8], wide: [72, 10] },
   small:  { narrow: [66, 12], wide: [100, 16] },
   medium: { narrow: [96, 16], wide: [140, 20] },
   large:  { narrow: [140, 20], wide: [190, 24] },
+  xl:     { narrow: [230, 20], wide: [280, 28] },
+}
+
+// Holzfarben fürs Regal (oben/vorne); "scheme" = passend zum Farbschema
+export const WOODS = {
+  scheme: { label: 'Passend', top: null, front: null },
+  oak:    { label: 'Eiche', top: '#e2c9a0', front: '#c49a66' },
+  walnut: { label: 'Walnuss', top: '#8a6448', front: '#5e412c' },
+  white:  { label: 'Weiß', top: '#f4f1ec', front: '#d9d3ca' },
+  pine:   { label: 'Kiefer', top: '#efd9a7', front: '#d6b16c' },
 }
 const VIEW_KEY = 'lib-view'
 function loadView() {
@@ -45,6 +57,10 @@ function loadView() {
   catch { v = { layout: 'grid', size: 'medium' } }
   // früher hieß "nach Serie sortieren" automatisch auch "nach Serie gruppieren"
   if (!v.groupBy) v.groupBy = localStorage.getItem('lib-sort') === 'series' ? 'series' : 'none'
+  v.caption ??= 'full'        // unter dem Cover: 'full' | 'title' | 'none'
+  v.showProgress ??= true
+  v.wood ??= 'scheme'
+  v.plants ??= true
   return v
 }
 
@@ -338,13 +354,13 @@ export default function Library() {
       const roll = seed % 100
       // Etwa jede zweite Reihe eine Pflanze; bei breiten Regalen manchmal zwei
       const deco = []
-      if (columns >= 3 && roll < 50) deco.push({ plant: seed })
-      if (columns >= 6 && roll < 15) deco.push({ plant: seed >>> 3 })
+      if (view.plants && columns >= 3 && roll < 50) deco.push({ plant: seed })
+      if (view.plants && columns >= 6 && roll < 15) deco.push({ plant: seed >>> 3 })
       const take = columns - deco.length
       const items = list.slice(i, i + take).map(b => ({ book: b }))
       i += take
       // Freie Plätze am Ende einer kurzen Reihe immer begrünen
-      if (!deco.length && items.length < columns) deco.push({ plant: seed })
+      if (view.plants && !deco.length && items.length < columns) deco.push({ plant: seed })
       for (const [k, d] of deco.entries()) items.splice((seed >>> (k * 5)) % (items.length + 1), 0, d)
       rows.push(items.slice(0, columns))
       r++
@@ -379,8 +395,11 @@ export default function Library() {
 
   return (
     <div ref={rootRef}
-      className={`library layout-${view.layout} size-${view.size} ${audio.book ? 'has-mini-player' : ''}`}
-      style={{ '--cover-min': `${coverMin}px`, '--cover-gap': `${coverGap}px` }}>
+      className={`library layout-${view.layout} size-${view.size} caption-${view.caption} ${view.showProgress ? '' : 'no-progress'} ${audio.book ? 'has-mini-player' : ''}`}
+      style={{
+        '--cover-min': `${coverMin}px`, '--cover-gap': `${coverGap}px`,
+        ...(WOODS[view.wood]?.top ? { '--shelf-top': WOODS[view.wood].top, '--shelf-front': WOODS[view.wood].front } : {}),
+      }}>
       <header className="library-header">
         <h1>Bibliothek</h1>
         <div className="header-actions">
@@ -458,7 +477,7 @@ export default function Library() {
       ))}
 
       {showCloud && <CloudPanel onClose={() => setShowCloud(false)} />}
-      {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} onSort={setSort} groups={GROUPS} onClose={() => setShowView(false)} />}
+      {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} onSort={setSort} groups={GROUPS} woods={WOODS} onClose={() => setShowView(false)} />}
       {editing && (
         <EditBook book={editing} allSeries={allSeries} allAuthors={allAuthors} cloudName={PROVIDER_NAME}
           onClose={() => setEditing(null)} onSaved={refresh}

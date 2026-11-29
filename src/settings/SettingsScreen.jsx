@@ -6,6 +6,8 @@ import { useStats, setGoal } from '../services/stats.js'
 import { useSyncState } from '../services/sync/sync.js'
 import { useHardcover } from '../services/hardcover/hardcover.js'
 import { SyncSection, HardcoverSection, BackupSection } from '../library/SyncPanel.jsx'
+import { listBooks, dumpStore, requestPersistentStorage } from '../db/db.js'
+import { fileSize } from '../lib/format.js'
 
 export default function SettingsScreen() {
   const sync = useSyncState()
@@ -20,6 +22,11 @@ export default function SettingsScreen() {
       <section className="stats-card">
         <h2>Lesestatistik</h2>
         <GoalField />
+      </section>
+
+      <section className="stats-card">
+        <h2>Speicherplatz</h2>
+        <StorageInfo />
       </section>
 
       <section className="stats-card">
@@ -63,6 +70,68 @@ function GoalField() {
         <span>Minuten am Tag</span>
       </div>
       <p className="muted small">So viel Lesen oder Hören (zusammen) braucht ein Tag, damit er für den Streak zählt.</p>
+    </div>
+  )
+}
+
+// Wie viel Platz belegt die App auf diesem Gerät?
+function StorageInfo() {
+  const [info, setInfo] = useState(null)
+  const load = async () => {
+    const [books, covers, images] = await Promise.all([listBooks(), dumpStore('covers'), dumpStore('images')])
+    const stored = books.filter(b => b.fileStored !== false)
+    const sum = list => list.reduce((n, b) => n + (b.size || 0), 0)
+    const epubs = stored.filter(b => b.type === 'epub'), audio = stored.filter(b => b.type === 'audiobook')
+    const est = await navigator.storage?.estimate?.().catch(() => null)
+    const persisted = await navigator.storage?.persisted?.().catch(() => null)
+    setInfo({
+      epub: { n: epubs.length, size: sum(epubs) },
+      audio: { n: audio.length, size: sum(audio) },
+      covers: covers.reduce((n, [, b]) => n + (b?.size || 0), 0),
+      images: { n: images.length, size: images.reduce((n, [, i]) => n + (i?.blob?.size || 0), 0) },
+      largest: [...stored].sort((a, b) => (b.size || 0) - (a.size || 0)).slice(0, 5),
+      usage: est?.usage ?? null, quota: est?.quota ?? null, persisted,
+      archivedCount: books.filter(b => b.archived).length,
+    })
+  }
+  useEffect(() => { load() }, [])
+  if (!info) return <p className="muted small">Rechne …</p>
+  const total = info.epub.size + info.audio.size + info.covers + info.images.size
+  const parts = [
+    ['Hörbücher', info.audio.size, info.audio.n, 'var(--c-listen)'],
+    ['E-Books', info.epub.size, info.epub.n, 'var(--c-read)'],
+    ['Cover & Bilder', info.covers + info.images.size, null, 'var(--muted)'],
+  ]
+  return (
+    <div className="storage">
+      <div className="storage-total">
+        <b>{fileSize(info.usage ?? total) || '0 KB'}</b>
+        <span className="muted small">{info.quota ? `von etwa ${fileSize(info.quota)} verfügbar` : 'belegt'}</span>
+      </div>
+      <div className="storage-bar" role="img" aria-label={parts.map(p => `${p[0]} ${fileSize(p[1]) || '0'}`).join(', ')}>
+        {parts.map(([label, size, , color]) => size > 0 && (
+          <span key={label} style={{ width: `${Math.max(1.5, (size / Math.max(total, 1)) * 100)}%`, background: color }} title={`${label}: ${fileSize(size)}`} />
+        ))}
+      </div>
+      <ul className="storage-list">
+        {parts.map(([label, size, n, color]) => (
+          <li key={label}><i className="sw" style={{ background: color }} />{label}{n != null ? ` (${n})` : ''}<span>{fileSize(size) || '–'}</span></li>
+        ))}
+      </ul>
+      {info.largest.length > 0 && (
+        <>
+          <p className="storage-sub">Größte Bücher</p>
+          <ul className="storage-list">
+            {info.largest.map(b => (
+              <li key={b.id}>{b.type === 'audiobook' && <Icon name="headphones" size={13} />} <span className="storage-title">{b.title}</span><span>{fileSize(b.size)}</span></li>
+            ))}
+          </ul>
+          <p className="muted small">Platz frei machen: beim Buch „…“ → Archivieren (Markierungen und Statistik bleiben).</p>
+        </>
+      )}
+      {info.persisted === false && (
+        <button className="btn small" onClick={async () => { await requestPersistentStorage(); load() }}>Speicher vor dem Aufräumen schützen</button>
+      )}
     </div>
   )
 }
