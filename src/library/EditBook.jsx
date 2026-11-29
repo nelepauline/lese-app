@@ -8,7 +8,7 @@ import HardcoverLinkSheet from '../components/HardcoverLink.jsx'
 import { useHardcover, linkOf, unlinkBook } from '../services/hardcover/hardcover.js'
 import { partnerOf, pairBooks, unpair, pairCandidates } from '../services/pairing.js'
 
-export default function EditBook({ book, allSeries, allAuthors, cloudName, onClose, onSaved, onDelete, onRemoveDownload, onArchive }) {
+export default function EditBook({ book, allSeries, allAuthors, cloudName, onClose, onSaved, onDelete, onRemoveDownload, onArchive, shelves = [], shelf, onMove }) {
   const [form, setForm] = useState({
     title: book.title ?? '',
     author: book.author ?? '',
@@ -136,21 +136,23 @@ export default function EditBook({ book, allSeries, allAuthors, cloudName, onClo
           </>
         )}
 
+        {onMove && (
+          <>
+            <label>Regal</label>
+            <div className="segmented">
+              {shelves.map(([key, label]) => (
+                <button type="button" key={key} className={shelf === key ? 'active' : ''} onClick={() => shelf !== key && onMove(key)}>{label}</button>
+              ))}
+            </div>
+            {shelf === 'archive'
+              ? <p className="muted small">Zum Lesen die Datei über „Hinzufügen“ wieder auswählen – sie wird automatisch zugeordnet.</p>
+              : <p className="muted small">Archiv löscht nur die Datei (Speicher frei) – Markierungen, Notizen und Statistik bleiben.</p>}
+          </>
+        )}
+
         <div className="edit-danger">
           {book.remote && book.fileStored !== false && (
             <button type="button" className="btn" onClick={() => onRemoveDownload(book)}>Download entfernen</button>
-          )}
-          {!book.remote && !book.archived && book.fileStored !== false && (
-            <>
-              <button type="button" className="btn" onClick={() => onArchive(book, true)}>Archivieren</button>
-              <p className="muted small">Löscht nur die Datei (Speicher frei) – Cover, Markierungen, Notizen, Position und Statistik bleiben im „Archiv“.</p>
-            </>
-          )}
-          {book.archived && (
-            <>
-              <button type="button" className="btn" onClick={() => onArchive(book, false)}>Zurück in die Bibliothek</button>
-              <p className="muted small">Zum Lesen danach die Datei über „Hinzufügen“ wieder auswählen – sie wird automatisch zugeordnet.</p>
-            </>
           )}
           {!book.remote && (
             <button type="button" className="btn btn-danger" onClick={() => onDelete(book)}>Ganz löschen</button>

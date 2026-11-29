@@ -1,6 +1,6 @@
 // Bibliothek: alle Bücher und Hörbücher mit Cover, Titel, Autor und Fortschritt.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { listBooks, getAllProgress, deleteBook, setArchived } from '../db/db.js'
+import { listBooks, getAllProgress, deleteBook, setArchived, setShelf } from '../db/db.js'
 import { importFile, isMissingFile, attachFile, analyzeFile } from '../services/importer.js'
 import { navigate } from '../lib/router.js'
 import { percent, fileSize } from '../lib/format.js'
@@ -19,7 +19,11 @@ const PLANT_SALT = Math.floor(Math.random() * 1e9)
 import { useStats } from '../services/stats.js'
 import { seriesLabel, seriesNumber, bandLabel } from '../services/bookMeta.js'
 
-const FILTERS = [
+// Regale (Reiter oben). Archiv erscheint nur, wenn etwas drin ist.
+export const SHELVES = [['reading', 'Lese ich'], ['want', 'Will ich lesen'], ['archive', 'Archiv']]
+export const shelfOf = b => b.archived ? 'archive' : b.shelf === 'want' ? 'want' : 'reading'
+
+export const FILTERS = [
   ['all', 'Alle'],
   ['epub', 'Bücher'],
   ['audiobook', 'Hörbücher'],
@@ -78,7 +82,9 @@ const bySeries = (a, b) => (seriesNumber(a) - seriesNumber(b)) || byText(a.title
 export default function Library() {
   const [books, setBooks] = useState(null)
   const [progress, setProgress] = useState({})
-  const [filter, setFilter] = useState(() => sessionStorage.getItem('lib-filter') || 'all')
+  const [tab, setTab] = useState(() => sessionStorage.getItem('lib-tab') || 'reading')
+  const [selecting, setSelecting] = useState(false)     // Mehrfachauswahl
+  const [selected, setSelected] = useState(() => new Set())
   const [busy, setBusy] = useState(null)
   const [message, setMessage] = useState(null)
   const fileInput = useRef()
@@ -137,7 +143,7 @@ export default function Library() {
   useEffect(() => { try { localStorage.setItem('lib-sort', sort) } catch { /* egal */ } }, [sort])
   // Gerade beim Cloud-Dienst angemeldet, aber noch kein Ordner → Auswahl öffnen
   useEffect(() => { if (cloud.justSignedIn && !cloud.folder) setShowCloud(true) }, [cloud.justSignedIn, cloud.folder])
-  useEffect(() => { sessionStorage.setItem('lib-filter', filter) }, [filter])
+  useEffect(() => { sessionStorage.setItem('lib-tab', tab) }, [tab])
 
   async function onFiles(e) {
     const files = [...e.target.files]
@@ -168,6 +174,23 @@ export default function Library() {
     await deleteBook(book.id)
     setEditing(null)
     refresh()
+  }
+
+  // Bücher in ein Regal verschieben (Buchpaare immer gemeinsam)
+  async function moveBooks(list, target) {
+    const all = list.flatMap(b => b.partner ? [b, b.partner] : [b])
+    if (target === 'archive') {
+      const n = list.length
+      if (!confirm(`${n === 1 ? `„${list[0].title}“` : `${n} Bücher`} archivieren? Die Dateien werden vom Gerät gelöscht (Speicher frei). Cover, Position, Markierungen, Notizen und Statistik bleiben.`)) return false
+      for (const b of all) { if (audio.book?.id === b.id) audio.close(); await setArchived(b.id, true) }
+    } else {
+      for (const b of all) {
+        if (b.archived) await setArchived(b.id, false)
+        await setShelf(b.id, target)
+      }
+    }
+    refresh()
+    return true
   }
 
   async function onArchive(book, archive) {
@@ -206,7 +229,12 @@ export default function Library() {
     }
   }
 
+  function toggleSelect(book) {
+    setSelected(s => { const n = new Set(s); n.has(book.id) ? n.delete(book.id) : n.add(book.id); return n })
+  }
+
   async function open(book) {
+    if (selecting) { toggleSelect(book); return }
     // Buchpaar: das zuletzt benutzte Format öffnen (wenn dessen Datei da ist)
     if (book.partner) {
       const a = book.partner, { partner: _p, epubLastOpenedAt, ...epub } = book
@@ -227,9 +255,12 @@ export default function Library() {
   }
 
   const archivedCount = (books ?? []).filter(b => b.archived).length
+  const shelfCounts = Object.fromEntries(SHELVES.map(([k]) => [k, (books ?? []).filter(b => shelfOf(b) === k).length]))
+  const activeTab = tab === 'archive' && !archivedCount ? 'reading' : tab
+  const filter = view.format ?? 'all'
   // Buchpaare erscheinen bei "Bücher" UND bei "Hörbücher"
-  const visible = (books ?? []).filter(b => filter === 'archive' ? b.archived
-    : !b.archived && (filter === 'all' || b.type === filter || (filter === 'audiobook' && b.partner)))
+  const visible = (books ?? []).filter(b => shelfOf(b) === activeTab &&
+    (filter === 'all' || b.type === filter || (filter === 'audiobook' && b.partner)))
   // Sortieren: Reihe = nach Serie und Band, Bücher ohne Serie danach nach Titel
   const bySeriesOrder = (a, b) => (!a.series) - (!b.series) || byText(a.series, b.series) || bySeries(a, b)
   if (sort === 'title') visible.sort((a, b) => byText(a.title, b.title))
@@ -269,10 +300,11 @@ export default function Library() {
     const dl = cloud.downloads[book.id]
     const series = view.groupBy === 'series' ? bandLabel(book) : seriesLabel(book)
     return (
-      <li key={book.id} className={`book-card ${inCloud || missing ? 'in-cloud' : ''}`}>
+      <li key={book.id} className={`book-card ${inCloud || missing ? 'in-cloud' : ''} ${selected.has(book.id) ? 'selected' : ''}`}>
         <button className="book-open" onClick={() => open(book)} disabled={dl != null}>
           <div className="cover-wrap">
             <Cover book={book} />
+            {selecting && <span className={`select-mark ${selected.has(book.id) ? 'on' : ''}`} aria-hidden="true"><Icon name="check" size={14} /></span>}
             {(book.type === 'audiobook' || book.partner) && <span className="badge" title={book.partner ? 'E-Book + Hörbuch' : 'Hörbuch'}><Icon name="headphones" size={14} /></span>}
             {inCloud && dl == null && <span className="badge badge-left" title={`In ${PROVIDER_NAME} – zum Herunterladen tippen`}><Icon name="cloud" size={14} /></span>}
             {missing && <span className="missing-badge">{book.archived ? 'Archiv' : 'Datei fehlt'}</span>}
@@ -321,11 +353,12 @@ export default function Library() {
     const inCloud = book.fileStored === false
     const dl = cloud.downloads[book.id]
     return (
-      <li key={book.id} className={`shelf-book ${inCloud ? 'in-cloud' : ''}`}>
+      <li key={book.id} className={`shelf-book ${inCloud ? 'in-cloud' : ''} ${selected.has(book.id) ? 'selected' : ''}`}>
         <button className="book-open" onClick={() => open(book)} disabled={dl != null}
           aria-label={book.title} title={[book.title, seriesLabel(book), book.author].filter(Boolean).join(' – ')}>
           <div className="cover-wrap">
             <Cover book={book} />
+            {selecting && <span className={`select-mark ${selected.has(book.id) ? 'on' : ''}`} aria-hidden="true"><Icon name="check" size={14} /></span>}
             {(book.type === 'audiobook' || book.partner) && <span className="badge" title={book.partner ? 'E-Book + Hörbuch' : 'Hörbuch'}><Icon name="headphones" size={14} /></span>}
             {inCloud && dl == null && !missing && <span className="badge badge-left"><Icon name="cloud" size={14} /></span>}
             {missing && <span className="missing-badge">{book.archived ? 'Archiv' : 'Datei fehlt'}</span>}
@@ -429,12 +462,18 @@ export default function Library() {
 
       {books?.length > 0 && (
         <div className="library-tools">
-          <nav className="segmented" aria-label="Filter">
-            {[...FILTERS, ...(archivedCount ? [['archive', 'Archiv']] : [])].map(([key, label]) => (
-              <button key={key} className={filter === key ? 'active' : ''} onClick={() => setFilter(key)}>{label}</button>
+          <nav className="segmented shelf-tabs" aria-label="Regale">
+            {SHELVES.filter(([key]) => key !== 'archive' || archivedCount).map(([key, label]) => (
+              <button key={key} className={activeTab === key ? 'active' : ''} onClick={() => setTab(key)}>
+                {label}{shelfCounts[key] ? <span className="tab-count">{shelfCounts[key]}</span> : null}
+              </button>
             ))}
           </nav>
           <div className="tools-right">
+            <button className={`icon-btn ${selecting ? 'active-tool' : ''}`} onClick={() => { setSelecting(s => !s); setSelected(new Set()) }}
+              aria-label="Bücher auswählen" title="Auswählen und verschieben">
+              <Icon name="check" />
+            </button>
             <button className="icon-btn" onClick={() => setShowView(true)} aria-label="Ansicht und Sortieren" title="Ansicht und Sortieren">
               <Icon name={view.layout === 'list' ? 'list' : view.layout === 'shelf' ? 'shelf' : 'grid'} />
             </button>
@@ -476,12 +515,33 @@ export default function Library() {
         </section>
       ))}
 
+      {books?.length > 0 && !visible.length && (
+        <p className="muted shelf-empty">Hier ist noch nichts. Verschieben geht über <b>✓ Auswählen</b> oder beim Buch über „…“.</p>
+      )}
+
+      {selecting && (
+        <div className="select-bar" role="toolbar" aria-label="Auswahl verschieben">
+          <span className="select-count">{selected.size ? `${selected.size} ausgewählt` : 'Bücher antippen'}</span>
+          <div className="select-actions">
+            {SHELVES.filter(([k]) => k !== activeTab).map(([k, label]) => (
+              <button key={k} className="btn" disabled={!selected.size}
+                onClick={async () => {
+                  const list = (books ?? []).filter(b => selected.has(b.id))
+                  if (await moveBooks(list, k)) { setSelected(new Set()); setSelecting(false) }
+                }}>→ {label}</button>
+            ))}
+            <button className="btn" onClick={() => { setSelecting(false); setSelected(new Set()) }}>Fertig</button>
+          </div>
+        </div>
+      )}
+
       {showCloud && <CloudPanel onClose={() => setShowCloud(false)} />}
-      {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} onSort={setSort} groups={GROUPS} woods={WOODS} onClose={() => setShowView(false)} />}
+      {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} onSort={setSort} groups={GROUPS} woods={WOODS} formats={FILTERS} onClose={() => setShowView(false)} />}
       {editing && (
         <EditBook book={editing} allSeries={allSeries} allAuthors={allAuthors} cloudName={PROVIDER_NAME}
           onClose={() => setEditing(null)} onSaved={refresh}
-          onDelete={onDelete} onRemoveDownload={onRemoveDownload} onArchive={onArchive} />
+          onDelete={onDelete} onRemoveDownload={onRemoveDownload} onArchive={onArchive}
+          shelves={SHELVES} shelf={shelfOf(editing)} onMove={async target => { if (await moveBooks([editing], target)) setEditing(null) }} />
       )}
     </div>
   )

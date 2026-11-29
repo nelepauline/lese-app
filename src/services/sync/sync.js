@@ -187,6 +187,11 @@ async function merge(remote, tombs) {
       localChanged = true
     }
 
+    // Regal (Lese ich / Will ich lesen): die neuere Änderung gewinnt.
+    // Das Archiv bleibt pro Gerät (es betrifft ja nur die Datei auf diesem Gerät).
+    if (book.shelfAt && (!entry.shelf || book.shelfAt > entry.shelf.at)) { entry.shelf = { value: book.shelf, at: book.shelfAt }; changed = true }
+    else if (entry.shelf?.at > (book.shelfAt ?? 0)) { await updateBook(book.id, { shelf: entry.shelf.value, shelfAt: entry.shelf.at }); localChanged = true }
+
     // Beendet-Datum: das früheste gewinnt
     if (book.finishedAt && (!entry.finishedAt || book.finishedAt < entry.finishedAt)) { entry.finishedAt = book.finishedAt; changed = true }
     else if (entry.finishedAt && entry.finishedAt !== book.finishedAt && (!book.finishedAt || entry.finishedAt < book.finishedAt)) {

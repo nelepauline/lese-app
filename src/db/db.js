@@ -126,6 +126,11 @@ export async function setArchived(id, archived) {
   await tx.done
 }
 
+// Regal: 'reading' (Lese ich) | 'want' (Will ich lesen); Archiv = archived
+export async function setShelf(id, shelf) {
+  await updateBook(id, { shelf, shelfAt: Date.now() })
+}
+
 // ---- Dateien & Cover ----
 export async function putCover(id, blob) {
   return (await db()).put('covers', blob, id)

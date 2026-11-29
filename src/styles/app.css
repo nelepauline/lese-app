@@ -970,3 +970,26 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .finished-cover .cover-placeholder { padding: 1px; }
 .finished-cover .cover-title { font-size: 5px; }
 .finished-cover .cover-author { display: none; }
+
+/* ===== Regale (Reiter) und Mehrfachauswahl ===== */
+.shelf-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+.tab-count { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.shelf-tabs button.active .tab-count { color: var(--accent); }
+.active-tool { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 10px; }
+.select-mark {
+  position: absolute; top: 6px; left: 6px; z-index: 3; width: 24px; height: 24px; border-radius: 50%;
+  display: grid; place-items: center; color: transparent;
+  background: rgba(255,255,255,.75); box-shadow: 0 0 0 1.5px rgba(0,0,0,.35);
+}
+.select-mark.on { background: var(--accent); color: var(--accent-fg); box-shadow: 0 0 0 2px var(--surface); }
+.book-card.selected .cover, .shelf-book.selected .cover { outline: 3px solid var(--accent); outline-offset: 2px; }
+.select-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(0,0,0,.1);
+  display: flex; flex-direction: column; gap: 8px; animation: slide-up .18s ease-out;
+}
+.select-count { font-size: 13px; color: var(--muted); text-align: center; }
+.select-actions { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.select-actions .btn { min-height: 40px; }
+.shelf-empty { text-align: center; padding: 30px 16px; font-size: 14px; }

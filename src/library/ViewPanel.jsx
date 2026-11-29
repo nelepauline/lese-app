@@ -23,7 +23,7 @@ const APPEARANCES = [
   ['dark', 'Dunkel'],
 ]
 
-export default function ViewPanel({ view, onChange, sort, sorts, onSort, groups, woods, onClose }) {
+export default function ViewPanel({ view, onChange, sort, sorts, onSort, groups, woods, formats, onClose }) {
   const s = useSettings()
   const systemDark = useSystemDark()
   const darkNow = s.appearance === 'dark' || (s.appearance === 'auto' && systemDark)
@@ -31,6 +31,13 @@ export default function ViewPanel({ view, onChange, sort, sorts, onSort, groups,
   return (
     <Sheet title="Ansicht" onClose={onClose}>
       <div className="settings">
+        <label>Zeigen</label>
+        <div className="segmented">
+          {formats.map(([key, label]) => (
+            <button key={key} className={(view.format ?? 'all') === key ? 'active' : ''} onClick={() => onChange({ format: key })}>{label}</button>
+          ))}
+        </div>
+
         <label>Darstellung</label>
         <div className="layout-options">
           {LAYOUTS.map(([key, label, icon]) => (

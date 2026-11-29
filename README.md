@@ -113,6 +113,11 @@ Buch-Knopf („Weiterlesen“). Die Position wird über die Kapitel umgerechnet 
 werden an ihren Namen erkannt, z. B. „Erstes Kapitel“ ↔ „Kapitel 1“) – genau auf etwa eine
 halbe Seite. Öffnest du ein Buch, in dessen Partner du weiter warst, bietet die App den Sprung an.
 
+## Regale: Lese ich, Will ich lesen, Archiv
+Oben in der Bibliothek gibt es drei Reiter. „Archiv“ erscheint nur, wenn etwas drin ist.
+Verschieben: beim Buch „…“ → **Regal**, oder ✓ **Auswählen** → Bücher antippen → „→ Will ich lesen“ usw.
+Der Filter Alle/Bücher/Hörbücher ist im Ansicht-Fenster unter „Zeigen“.
+
 ## Archivieren
 „…“ → Buch bearbeiten → **Archivieren** löscht nur die Datei (Speicher frei). Cover, Position,
 Lesezeichen, Markierungen, Notizen, Bilder und Statistik bleiben – im Filter „Archiv“.
