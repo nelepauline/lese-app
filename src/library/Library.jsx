@@ -291,9 +291,25 @@ export default function Library() {
     },
     onPointerUp: () => clearTimeout(press.current?.timer),
     onPointerCancel: () => clearTimeout(press.current?.timer),
-    onContextMenu: e => e.preventDefault(),
-    // Der Klick nach dem langen Drücken soll das Buch nicht gleich wieder abwählen
-    onClickCapture: e => { if (press.current?.fired) { press.current.fired = false; e.preventDefault(); e.stopPropagation() } },
+    // Mac: Rechtsklick / Zwei-Finger-Klick startet die Auswahl
+    onContextMenu: e => {
+      e.preventDefault()
+      if (press.current?.fired) return          // langes Drücken hat schon ausgewählt
+      clearTimeout(press.current?.timer)
+      if (!selecting) { setSelecting(true); setSelected(new Set([book.id])) }
+      else toggleSelect(book)
+    },
+    onClickCapture: e => {
+      // Der Klick nach dem langen Drücken soll das Buch nicht gleich wieder abwählen
+      if (press.current?.fired) { press.current.fired = false; e.preventDefault(); e.stopPropagation(); return }
+      // Mac: ⌘-/⇧-/Ctrl-Klick wählt direkt aus (wie im Finder)
+      if (e.metaKey || e.shiftKey || e.ctrlKey) {
+        e.preventDefault(); e.stopPropagation()
+        setSelecting(true); toggleSelect(book)
+      }
+    },
+    draggable: false,
+    onDragStart: e => e.preventDefault(),
   })
 
   function toggleSelect(book) {

@@ -1022,3 +1022,5 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .spicy-btn { align-self: stretch; justify-content: center; min-height: 42px; }
 .spicy-levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .spicy-levels .btn { padding: 8px 2px; font-size: 12px; justify-content: center; letter-spacing: -2px; }
+/* Mac: Cover nicht "ziehen" lassen, sonst bricht das lange Drücken ab */
+.book-open, .book-open * { -webkit-user-drag: none; user-drag: none; }
