@@ -4,6 +4,7 @@
 //   #/listen/<id>   → Hörbuch hören
 //   #/stats         → Übersicht (Lesezeit, Streak)
 //   #/settings      → Einstellungen
+//   #/vocab         → Vokabeln
 import { useEffect, useState } from 'react'
 
 function parse() {

@@ -652,7 +652,11 @@ export default function Reader({ id }) {
 
       {selection && !panel && !lookup && (
         <SelectionBar categories={categories} onPick={pickCategory} onNote={noteFromSelection} onBookmark={() => setLineBookmark()}
-          onLookup={() => setLookup({ text: selection.text, lang: selection.doc.documentElement.lang || [].concat(viewRef.current?.book?.metadata?.language ?? [])[0] })}
+          onLookup={() => setLookup({
+            text: selection.text,
+            lang: selection.doc.documentElement.lang || [].concat(viewRef.current?.book?.metadata?.language ?? [])[0],
+            context: selection.range.startContainer.parentElement?.closest('p, li, blockquote, div')?.textContent ?? '',
+          })}
           onSpicy={meta?.private ? setSpicyBookmark : undefined}
           onCancel={() => { selection.doc.getSelection()?.removeAllRanges(); setSelection(null) }} />
       )}
@@ -731,7 +735,7 @@ export default function Reader({ id }) {
           onChange={replaceHighlight} onDelete={deleteHl} onSearch={searchFor} onClose={() => setHlSheet(null)} />
       )}
       {panel === 'settings' && <SettingsPanel onClose={closePanel} />}
-      {lookup && <LookupSheet text={lookup.text} lang={lookup.lang} onClose={() => setLookup(null)} />}
+      {lookup && <LookupSheet text={lookup.text} lang={lookup.lang} context={lookup.context} bookId={id} bookTitle={meta?.title ?? ''} onClose={() => setLookup(null)} />}
     </div>
   )
 }

@@ -22,6 +22,7 @@ import {
   listHighlights, putHighlight, deleteHighlight, listImages, putImage, deleteImage, putBook, deleteBook,
 } from '../../db/db.js'
 import { getCategoryData, applyRemoteCategories } from '../highlights.js'
+import { mergeRemoteVocab } from '../vocab.js'
 import { localStatsForSync, goalForSync, applyRemoteStats, setStatsSyncHook } from '../stats.js'
 import { registerSyncTarget } from '../progress.js'
 import { bookKey } from './fingerprint.js'
@@ -170,6 +171,13 @@ async function merge(remote, tombs) {
   const cats = getCategoryData()
   if (cats.updatedAt > (remote.categories?.updatedAt ?? 0)) { remote.categories = cats; changed = true }
   else if (applyRemoteCategories(remote.categories)) localChanged = true
+
+  // Vokabeln: je Vokabel gewinnt die neuere Änderung
+  {
+    const v = mergeRemoteVocab(remote.vocab ?? {})
+    if (v.remoteChanged) { remote.vocab = v.merged; changed = true }
+    if (v.localChanged) localChanged = true
+  }
 
   // Lese-/Hörzeit: nur den eigenen Eintrag schreiben
   remote.stats ??= { devices: {} }

@@ -12,7 +12,7 @@ const STORAGE_KEYS = [
   'lese-app:settings', 'lese-app:highlight-cats',
   'lese-app:stats', 'lese-app:stats-remote', 'lese-app:stats-goal',
   'lese-app:device', 'lese-app:hc-options', 'lese-app:hc-user', 'lese-app:hc-sent',
-  'lib-view', 'lib-sort', 'lib-view-alt', 'lese-app:look-alt', 'lese-app:pace',
+  'lib-view', 'lib-sort', 'lib-view-alt', 'lese-app:look-alt', 'lese-app:pace', 'lese-app:vocab',
 ]
 // Anmeldungen (enthalten echte Zugangsschlüssel – nur auf Wunsch)
 const LOGIN_KEYS = [

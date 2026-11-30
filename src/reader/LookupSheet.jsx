@@ -2,6 +2,8 @@
 // Es wird nur der markierte Text an Wikipedia bzw. den Übersetzungsdienst geschickt.
 import { useEffect, useState } from 'react'
 import Sheet from '../components/Sheet.jsx'
+import { navigate } from '../lib/router.js'
+import { addVocab, findVocab, sentenceAround } from '../services/vocab.js'
 
 const short = lang => (lang || '').toLowerCase().split(/[-_]/)[0]
 
@@ -30,7 +32,7 @@ async function translate(text, from, to) {
   return t
 }
 
-export default function LookupSheet({ text, lang, onClose }) {
+export default function LookupSheet({ text, lang, context = '', bookId = null, bookTitle = '', onClose }) {
   const clean = text.trim().replace(/\s+/g, ' ').replace(/^[„“"'»«(]+|[.,;:!?„“"'»«)]+$/g, '')
   const from = short(lang) || 'en'
   const to = from === 'de' ? 'en' : 'de'
@@ -38,6 +40,11 @@ export default function LookupSheet({ text, lang, onClose }) {
   const [wiki, setWiki] = useState(undefined)     // undefined = lädt, null = nichts gefunden
   const [trans, setTrans] = useState(undefined)
   const [transErr, setTransErr] = useState(null)
+  const [saved, setSaved] = useState(() => !!findVocab(clean, from))
+  const saveVocab = () => {
+    addVocab({ word: clean, translation: trans || '', context: sentenceAround(context, clean), lang: from, bookId, bookTitle })
+    setSaved(true)
+  }
 
   useEffect(() => {
     let alive = true
@@ -73,6 +80,19 @@ export default function LookupSheet({ text, lang, onClose }) {
               </>
             )}
           </section>
+        )}
+
+        {words <= 6 && (
+          saved ? (
+            <div className="vocab-saved">
+              <span>✓ In deinen Vokabeln</span>
+              <button className="link-btn" onClick={() => { onClose(); navigate('/vocab') }}>Vokabeln öffnen</button>
+            </div>
+          ) : (
+            <button className="btn btn-primary vocab-add" onClick={saveVocab} disabled={trans === undefined}>
+              ＋ Zu Vokabeln hinzufügen
+            </button>
+          )
         )}
 
         <div className="lookup-actions">

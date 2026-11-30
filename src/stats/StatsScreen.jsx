@@ -1,6 +1,7 @@
 // Übersicht: Streak, Tagesziel, letzte 7 Tage, Kalender, Zahlen, meistgelesene Bücher.
 import { useEffect, useMemo, useState } from 'react'
 import { paceSummary } from '../services/pace.js'
+import { useVocab, isDue } from '../services/vocab.js'
 import Icon from '../components/Icon.jsx'
 import { navigate } from '../lib/router.js'
 import { useStats, dayKey } from '../services/stats.js'
@@ -71,6 +72,7 @@ export default function StatsScreen() {
         </div>
       </section>
 
+      <VocabCard />
       <WeekChart days={s.days} goalSec={goalSec} />
       <MonthCovers sessions={s.sessions} days={s.days} goalSec={goalSec} />
       <WeekTimeline sessions={qualifying(s.sessions, goalSec)} />
@@ -535,5 +537,21 @@ function PaceLine() {
       <span>Lesetempo</span>
       {p ? <b>ca. {p.pagesPerHour} Seiten pro Stunde</b> : <span className="muted small">wird noch gemessen …</span>}
     </p>
+  )
+}
+
+// Vokabeln: wie viele sind fällig? (nur sichtbar, wenn es welche gibt)
+function VocabCard() {
+  const all = useVocab()
+  if (!all.length) return null
+  const due = all.filter(v => isDue(v)).length
+  return (
+    <button className="stats-card vocab-card" onClick={() => navigate('/vocab')}>
+      <span>
+        <b>Vokabeln</b>
+        <span className="muted small">{due ? `${due} zum Wiederholen` : 'alles wiederholt 🎉'} · {all.length} insgesamt</span>
+      </span>
+      <span className={`btn small ${due ? 'btn-primary' : ''}`}>{due ? 'Üben' : 'Ansehen'}</span>
+    </button>
   )
 }
