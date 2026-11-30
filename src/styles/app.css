@@ -1111,3 +1111,18 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .practice-done { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 30px; }
 .practice-done p { margin: 0; }
 .practice-emoji { font-size: 40px; }
+
+/* Format-Zeichen oben links am Cover */
+.format-badge {
+  position: absolute; top: 6px; left: 6px; z-index: 2;
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  height: 24px; min-width: 24px; padding: 0 5px; border-radius: 12px;
+  background: rgba(0,0,0,.55); color: #fff; pointer-events: none;
+}
+.format-badge.pair { padding: 0 7px; }
+.format-badge svg { width: 13px; height: 13px; }
+.shelf-book .format-badge { top: 4px; left: 4px; }
+.size-small .format-badge, .layout-list .format-badge { top: 4px; left: 4px; height: 20px; min-width: 20px; padding: 0 4px; gap: 2px; }
+.size-small .format-badge svg, .layout-list .format-badge svg { width: 11px; height: 11px; }
+.size-xs .format-badge { top: 3px; left: 3px; height: 16px; min-width: 16px; padding: 0 3px; gap: 1px; }
+.size-xs .format-badge svg { width: 9px; height: 9px; }

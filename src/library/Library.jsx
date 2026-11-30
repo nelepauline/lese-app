@@ -97,6 +97,13 @@ const missingLabel = b => b.archived ? 'Archiv'
   : b.remoteOnly ? `Auf ${(b.remoteDevices ?? []).join(', ') || 'anderem Gerät'}`
   : b.listOnly ? 'Nicht geladen' : 'Datei fehlt'
 
+// Format oben links: Hörbuch 🎧 oder E-Book + Hörbuch (📖+🎧); reine E-Books ohne Zeichen
+function FormatBadge({ book }) {
+  if (book.partner) return <span className="format-badge pair" title="E-Book + Hörbuch"><Icon name="book" size={13} /><Icon name="headphones" size={13} /></span>
+  if (book.type === 'audiobook') return <span className="format-badge" title="Hörbuch"><Icon name="headphones" size={13} /></span>
+  return null
+}
+
 const byText = (a, b) => (a || '').localeCompare(b || '', 'de', { numeric: true, sensitivity: 'base' })
 // Nachname zuerst sortieren: "Jane Austen" → "Austen Jane"
 const authorSortKey = author => {
@@ -451,7 +458,7 @@ export default function Library() {
           <div className="cover-wrap">
             <Cover book={book} />
             {selecting && <span className={`select-mark ${selected.has(book.id) ? 'on' : ''}`} aria-hidden="true"><Icon name="check" size={14} /></span>}
-            {(book.type === 'audiobook' || book.partner) && <span className="badge" title={book.partner ? 'E-Book + Hörbuch' : 'Hörbuch'}><Icon name="headphones" size={14} /></span>}
+            {!selecting && <FormatBadge book={book} />}
             {inCloud && dl == null && <span className="badge badge-left" title={`In ${PROVIDER_NAME} – zum Herunterladen tippen`}><Icon name="cloud" size={14} /></span>}
             {missing && <span className="missing-badge">{missingLabel(book)}</span>}
             {dl != null && (
@@ -505,7 +512,7 @@ export default function Library() {
           <div className="cover-wrap">
             <Cover book={book} />
             {selecting && <span className={`select-mark ${selected.has(book.id) ? 'on' : ''}`} aria-hidden="true"><Icon name="check" size={14} /></span>}
-            {(book.type === 'audiobook' || book.partner) && <span className="badge" title={book.partner ? 'E-Book + Hörbuch' : 'Hörbuch'}><Icon name="headphones" size={14} /></span>}
+            {!selecting && <FormatBadge book={book} />}
             {inCloud && dl == null && !missing && <span className="badge badge-left"><Icon name="cloud" size={14} /></span>}
             {missing && <span className="missing-badge">{missingLabel(book)}</span>}
             {f > 0 && !inCloud && <div className="shelf-progress"><span style={{ width: `${f * 100}%` }} /></div>}
