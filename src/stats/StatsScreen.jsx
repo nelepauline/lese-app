@@ -71,7 +71,6 @@ export default function StatsScreen() {
       </section>
 
       <WeekChart days={s.days} goalSec={goalSec} />
-      <FinishedYear showPrivate={priv.unlocked} />
       <MonthCovers sessions={s.sessions} days={s.days} goalSec={goalSec} />
       <WeekTimeline sessions={qualifying(s.sessions, goalSec)} />
       <Calendar days={s.days} goalSec={goalSec} />
@@ -89,6 +88,7 @@ export default function StatsScreen() {
       </section>
 
       <BookHistory sessions={qualifying(s.sessions, goalSec)} allSessions={s.sessions} totals={s.bookTotals} goalSec={goalSec} />
+      <FinishedYear showPrivate={priv.unlocked} />
 
 
     </div>

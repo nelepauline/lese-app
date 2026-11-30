@@ -512,8 +512,8 @@ export default function Library() {
       return (
         <div className="shelf">
           {rows.map((row, i) => (
-            <div key={i} className="shelf-row">
-              <ul className="shelf-books" style={{ '--cols': columns }}>
+            <div key={i} className="shelf-row" style={{ '--cols': columns, '--n': Math.max(1, row.length) }}>
+              <ul className="shelf-books">
                 {row.map(item => item.book ? renderShelfBook(item.book)
                   : <li key={'plant' + item.plant} className="shelf-plant">
                       <button className="plant-btn" aria-label="Andere Pflanze"
