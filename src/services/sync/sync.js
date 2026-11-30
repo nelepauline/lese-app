@@ -208,8 +208,10 @@ async function merge(remote, tombs) {
     if (book.listOnly && !entry.listed) { entry.listed = true; changed = true }
     if (book.remoteOnly) {
       const names = Object.entries(entry.devices).filter(([id]) => id !== me.id).map(([, n]) => n)
-      if (entry.removed || !names.length) { await deleteBook(book.id); localChanged = true; continue }
-      if (JSON.stringify(names) !== JSON.stringify(book.remoteDevices)) { await updateBook(book.id, { remoteDevices: names }); localChanged = true }
+      // Kein Gerät hat die Datei mehr, aber das Buch steht noch im Regal → als „Nicht geladen“ behalten
+      if (!entry.removed && !names.length && entry.listed) { await updateBook(book.id, { remoteOnly: false, remoteDevices: undefined, listOnly: true }); localChanged = true }
+      else if (entry.removed || !names.length) { await deleteBook(book.id); localChanged = true; continue }
+      else if (JSON.stringify(names) !== JSON.stringify(book.remoteDevices)) { await updateBook(book.id, { remoteDevices: names }); localChanged = true }
     }
 
     // Bearbeitete Angaben: die neuere Änderung gewinnt

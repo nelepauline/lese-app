@@ -1,6 +1,6 @@
 // Bibliothek: alle Bücher und Hörbücher mit Cover, Titel, Autor und Fortschritt.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { listBooks, getAllProgress, deleteBook, setArchived, setShelf, updateBook } from '../db/db.js'
+import { listBooks, getAllProgress, deleteBook, setArchived, setShelf, updateBook, unloadFile } from '../db/db.js'
 import { importFile, importListOnly, isMissingFile, attachFile, analyzeFile } from '../services/importer.js'
 import { navigate } from '../lib/router.js'
 import { percent, fileSize } from '../lib/format.js'
@@ -242,6 +242,19 @@ export default function Library() {
         await setShelf(b.id, target)
       }
     }
+    refresh()
+    return true
+  }
+
+  // Speicher freigeben: Dateien löschen, Bücher bleiben als „Nicht geladen“ im Regal
+  const hasLocalFile = b => b.fileStored !== false && !b.remote && !b.remoteOnly
+  async function unloadBooks(list) {
+    const all = list.flatMap(b => b.partner ? [b, b.partner] : [b]).filter(hasLocalFile)
+    if (!all.length) return false
+    const size = fileSize(all.reduce((n, b) => n + (b.size || 0), 0))
+    const what = list.length === 1 ? `„${list[0].title}“` : `${list.length} Bücher`
+    if (!confirm(`${what}: Datei${all.length > 1 ? 'en' : ''} vom Gerät löschen (${size} frei)?\n\nDas Buch bleibt in seinem Regal als „Nicht geladen“ – mit Cover, Position, Markierungen und Statistik. Zum Weiterlesen antippen und die Datei wieder auswählen.`)) return false
+    for (const b of all) { if (audio.book?.id === b.id) audio.close(); await unloadFile(b.id) }
     refresh()
     return true
   }
@@ -702,6 +715,13 @@ export default function Library() {
                   if (await moveBooks(list, priv.unlocked ? 'public' : 'private')) { setSelected(new Set()); setSelecting(false) }
                 }}>{priv.unlocked ? '↩ Bibliothek' : '🔒 Privat'}</button>
             )}
+            {activeTab !== 'archive' && (
+              <button className="btn" disabled={!(books ?? []).some(b => selected.has(b.id) && [b, b.partner].some(x => x && hasLocalFile(x)))}
+                onClick={async () => {
+                  const list = (books ?? []).filter(b => selected.has(b.id))
+                  if (await unloadBooks(list)) { setSelected(new Set()); setSelecting(false) }
+                }}>Speicher freigeben</button>
+            )}
             <button className="btn" onClick={() => { setSelecting(false); setSelected(new Set()) }}>Fertig</button>
           </div>
         </div>
@@ -714,6 +734,7 @@ export default function Library() {
         <EditBook book={editing} allSeries={allSeries} allAuthors={allAuthors} cloudName={PROVIDER_NAME}
           onClose={() => setEditing(null)} onSaved={refresh}
           onDelete={onDelete} onRemoveDownload={onRemoveDownload} onArchive={onArchive}
+          onUnload={!editing.archived && [editing, editing.partner].some(x => x && hasLocalFile(x)) ? async () => { if (await unloadBooks([editing])) setEditing(null) } : null}
           shelves={SHELVES} shelf={shelfOf(editing)} onMove={async target => { if (await moveBooks([editing], target)) setEditing(null) }}
           canPrivate={priv.hasPin} />
       )}

@@ -126,6 +126,17 @@ export async function setArchived(id, archived) {
   await tx.done
 }
 
+// Datei vom Gerät löschen, Buch bleibt im Regal ("Nicht geladen") – anders als
+// Archivieren bleibt es in seinem Regal. Später einfach die Datei wieder auswählen.
+export async function unloadFile(id) {
+  const d = await db()
+  const tx = d.transaction(['books', 'files'], 'readwrite')
+  const book = await tx.objectStore('books').get(id)
+  tx.objectStore('files').delete(id)
+  if (book) tx.objectStore('books').put({ ...book, fileStored: false, listOnly: true })
+  await tx.done
+}
+
 // Regal: 'reading' (Lese ich) | 'want' (Will ich lesen); Archiv = archived
 export async function setShelf(id, shelf) {
   await updateBook(id, { shelf, shelfAt: Date.now() })

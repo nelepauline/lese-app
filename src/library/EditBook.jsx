@@ -8,7 +8,7 @@ import HardcoverLinkSheet from '../components/HardcoverLink.jsx'
 import { useHardcover, linkOf, unlinkBook } from '../services/hardcover/hardcover.js'
 import { partnerOf, pairBooks, unpair, pairCandidates } from '../services/pairing.js'
 
-export default function EditBook({ book, allSeries, allAuthors, cloudName, onClose, onSaved, onDelete, onRemoveDownload, onArchive, shelves = [], shelf, onMove, canPrivate }) {
+export default function EditBook({ book, allSeries, allAuthors, cloudName, onClose, onSaved, onDelete, onRemoveDownload, onArchive, onUnload, shelves = [], shelf, onMove, canPrivate }) {
   const [form, setForm] = useState({
     title: book.title ?? '',
     author: book.author ?? '',
@@ -158,6 +158,9 @@ export default function EditBook({ book, allSeries, allAuthors, cloudName, onClo
         )}
 
         <div className="edit-danger">
+          {onUnload && (
+            <button type="button" className="btn" onClick={onUnload} title="Datei löschen, Buch bleibt im Regal als „Nicht geladen“">Speicher freigeben</button>
+          )}
           {book.remote && book.fileStored !== false && (
             <button type="button" className="btn" onClick={() => onRemoveDownload(book)}>Download entfernen</button>
           )}
