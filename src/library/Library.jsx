@@ -37,6 +37,7 @@ const SORTS = [
   ['author', 'Autor/in'],
   ['series', 'Reihe (Serie & Band)'],
   ['next', 'Nächstes zuerst'],
+  ['reading', 'Lese gerade'],
 ]
 
 // Mindestbreite der Cover (px) und Abstand je Größe – schmal (iPhone) / breit
@@ -71,6 +72,7 @@ function normalizeView(raw) {
   v.plants ??= true
   v.format ??= 'all'
   v.groupSort ??= 'name'      // Reihenfolge der Gruppen: 'name' | 'recent' | 'count'
+  v.sort2 ??= 'none'          // zweite Sortierung ("dann nach …")
   return v
 }
 function loadViews() {
@@ -130,7 +132,8 @@ export default function Library() {
     try { localStorage.setItem(VIEW_KEY, JSON.stringify(next)) } catch { /* egal */ }
     return next
   })
-  const setSort = s => changeView({ sort: s })
+  const setSort = s => changeView(s === view.sort2 ? { sort: s, sort2: 'none' } : { sort: s })
+  const setSort2 = s => changeView({ sort2: s })
 
   // Breite der Bibliothek messen (für Regal-Reihen und Cover-Größe)
   useLayoutEffect(() => {
@@ -347,18 +350,27 @@ export default function Library() {
   // Buchpaare erscheinen bei "Bücher" UND bei "Hörbücher"
   const visible = (books ?? []).filter(b => shelfOf(b) === activeTab).filter(b =>
     (filter === 'all' || b.type === filter || (filter === 'audiobook' && b.partner)))
-  // Sortieren: Reihe = nach Serie und Band, Bücher ohne Serie danach nach Titel
+  // Sortieren: erst nach der 1. Wahl, bei Gleichstand nach der 2. Wahl
+  // Reihe = nach Serie und Band, Bücher ohne Serie danach nach Titel
   const bySeriesOrder = (a, b) => (!a.series) - (!b.series) || byText(a.series, b.series) || bySeries(a, b)
-  if (sort === 'title') visible.sort((a, b) => byText(a.title, b.title))
-  if (sort === 'author') visible.sort((a, b) => byText(authorSortKey(a.author), authorSortKey(b.author)) || bySeriesOrder(a, b))
-  if (sort === 'series') visible.sort(bySeriesOrder)
-  // "Nächstes zuerst": je Serie das aktuelle bzw. nächste ungelesene Buch vorn, Beendetes ans Ende
-  const isFinished = b => {
-    const ps = [progress[b.id], b.partner && progress[b.partner.id]].filter(Boolean)
-    return !!b.finishedAt || ps.some(p => (p.fraction ?? 0) >= 0.98)
+  const fractionOf = b => Math.max(progress[b.id]?.fraction ?? 0, (b.partner && progress[b.partner.id]?.fraction) || 0)
+  const isFinished = b => !!b.finishedAt || fractionOf(b) >= 0.98
+  // "Lese gerade": angefangen, aber noch nicht beendet
+  const isReading = b => !isFinished(b) && fractionOf(b) > 0
+  const recentRank = b => b.lastOpenedAt || (b.fileStored === false ? 0 : b.addedAt || 0)
+  const SORT_FNS = {
+    recent: (a, b) => recentRank(b) - recentRank(a),
+    title: (a, b) => byText(a.title, b.title),
+    author: (a, b) => byText(authorSortKey(a.author), authorSortKey(b.author)),
+    series: bySeriesOrder,
+    // "Nächstes zuerst": je Serie das aktuelle bzw. nächste ungelesene Buch vorn, Beendetes ans Ende
+    next: (a, b) => (!a.series) - (!b.series) || byText(a.series, b.series) || isFinished(a) - isFinished(b) || bySeries(a, b),
+    reading: (a, b) => isReading(b) - isReading(a),
   }
-  if (sort === 'next') visible.sort((a, b) =>
-    (!a.series) - (!b.series) || byText(a.series, b.series) || isFinished(a) - isFinished(b) || bySeries(a, b))
+  const none = () => 0
+  const first = SORT_FNS[sort] ?? none
+  const second = (view.sort2 !== sort && SORT_FNS[view.sort2]) || (sort === 'author' ? bySeriesOrder : sort === 'reading' ? SORT_FNS.recent : none)
+  visible.sort((a, b) => first(a, b) || second(a, b))
 
   // Gruppieren (unabhängig vom Sortieren): nach Autor/in oder Serie, mit Überschrift
   let groups = [{ name: null, books: visible }]
@@ -653,7 +665,7 @@ export default function Library() {
 
       {pinOpen && <PinDialog onClose={() => setPinOpen(false)} onDone={() => { setPinOpen(false); setTab('reading') }} />}
       {showCloud && <CloudPanel onClose={() => setShowCloud(false)} />}
-      {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} onSort={setSort} groups={GROUPS} groupSorts={GROUP_SORTS} woods={WOODS} formats={FILTERS} onClose={() => setShowView(false)} />}
+      {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} onSort={setSort} onSort2={setSort2} groups={GROUPS} groupSorts={GROUP_SORTS} woods={WOODS} formats={FILTERS} onClose={() => setShowView(false)} />}
       {editing && (
         <EditBook book={editing} allSeries={allSeries} allAuthors={allAuthors} cloudName={PROVIDER_NAME}
           onClose={() => setEditing(null)} onSaved={refresh}
