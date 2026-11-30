@@ -121,6 +121,7 @@ export default function Reader({ id }) {
       view.addEventListener('draw-annotation', e => {
         const { draw, annotation, range } = e.detail
         if (annotation.kind === 'line') draw(drawBookmarkLine, { block: blockOf(range) })
+        else if (annotation.kind === 'spicy') draw(drawBookmarkLine, { block: blockOf(range), color: '#e0457b', label: '🌶️'.repeat(annotation.level || 1) })
         else draw(Overlayer.highlight, { color: annotation.color })
       })
       // Kapitel geladen → seine Markierungen und die Lesezeichen-Linie einzeichnen
@@ -128,13 +129,14 @@ export default function Reader({ id }) {
         for (const h of highlightsRef.current)
           if (view.resolveNavigation(h.cfi)?.index === e.detail.index) view.addAnnotation(annotationFor(h))
         for (const bm of bookmarksRef.current)
-          if (bm.kind === 'line' && view.resolveNavigation(bm.cfi)?.index === e.detail.index) view.addAnnotation({ value: bm.cfi, kind: 'line' })
+          if ((bm.kind === 'line' || bm.kind === 'spicy') && view.resolveNavigation(bm.cfi)?.index === e.detail.index)
+            view.addAnnotation({ value: bm.cfi, kind: bm.kind, level: bm.level })
       })
       view.addEventListener('show-annotation', e => {
-        const line = bookmarksRef.current.find(b => b.kind === 'line' && b.cfi === e.detail.value)
+        const line = bookmarksRef.current.find(b => (b.kind === 'line' || b.kind === 'spicy') && b.cfi === e.detail.value)
         if (line) {
           annotationTapped.current = true
-          if (confirm('Lesezeichen-Linie entfernen?')) removeBookmark(line)
+          if (confirm(line.kind === 'spicy' ? 'Spicy-Stelle entfernen?' : 'Lesezeichen-Linie entfernen?')) removeBookmark(line)
           return
         }
         const h = highlightsRef.current.find(x => x.cfi === e.detail.value)
@@ -213,7 +215,7 @@ export default function Reader({ id }) {
       setOffer(o)
       { // evtl. neue Lesezeichen von anderen Geräten
         const bms = await listBookmarks(id); bookmarksRef.current = bms; setBookmarks(bms)
-        for (const bm of bms) if (bm.kind === 'line') view.addAnnotation({ value: bm.cfi, kind: 'line' })
+        for (const bm of bms) if (bm.kind === 'line' || bm.kind === 'spicy') view.addAnnotation({ value: bm.cfi, kind: bm.kind, level: bm.level })
       }
       reloadHighlights()
     }
@@ -254,6 +256,7 @@ export default function Reader({ id }) {
 
   // ---- Tippen auf die Seite: links/rechts blättern, Mitte = Leisten ein/aus ----
   const attachPageHandlers = useCallback(doc => {
+    let lastTap = null, tapTimer = null
     doc.addEventListener('click', e => {
       if (e.defaultPrevented || e.target.closest?.('a[href]')) return
       if (!doc.getSelection()?.isCollapsed) return
@@ -265,21 +268,41 @@ export default function Reader({ id }) {
       // Blättern nur an den schmalen Rändern links/rechts (je 20 %) – die ganze
       // Mitte und die Streifen oben/unten blenden nur die Leisten ein/aus
       const edgeBand = y < hgt * 0.18 || y > hgt * 0.82
+      const paginated = settingsRef.current.flow === 'paginated'
       // Kurz warten: Tippen auf eine Markierung öffnet diese statt zu blättern
       annotationTapped.current = false
-      setTimeout(() => {
-        if (annotationTapped.current) return
-        const view = viewRef.current
-        if (settingsRef.current.flow === 'paginated' && !edgeBand && x < w * 0.2) view?.goLeft()
-        else if (settingsRef.current.flow === 'paginated' && !edgeBand && x > w * 0.8) view?.goRight()
-        else setChrome(c => !c)
-      }, 0)
+      if (paginated && !edgeBand && (x < w * 0.2 || x > w * 0.8)) {
+        lastTap = null
+        setTimeout(() => {
+          if (annotationTapped.current) return
+          if (x < w * 0.2) viewRef.current?.goLeft(); else viewRef.current?.goRight()
+        }, 0)
+        return
+      }
+      // Mitte: Doppeltippen auf ein Wort = Lesezeichen-Linie; einfaches Tippen = Leisten ein/aus
+      const now = Date.now()
+      if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+        clearTimeout(tapTimer); lastTap = null
+        quickBookmarkRef.current?.(doc, e.clientX, e.clientY)
+        return
+      }
+      lastTap = { t: now, x: e.clientX, y: e.clientY }
+      clearTimeout(tapTimer)
+      tapTimer = setTimeout(() => { lastTap = null; if (!annotationTapped.current) setChrome(c => !c) }, 300)
     })
-    // Text markiert → Leiste mit Kategorien zeigen
-    let selTimer
-    doc.addEventListener('selectionchange', () => {
+    // Maus (Mac): Doppelklick markiert das Wort → daraus die Lesezeichen-Linie
+    doc.addEventListener('dblclick', e => {
+      clearTimeout(tapTimer); lastTap = null
+      quickBookmarkRef.current?.(doc, e.clientX, e.clientY)
+    })
+    // Text markiert → Feld mit Kategorien zeigen – aber erst, wenn die Markierung
+    // fertig ist: Solange sie sich ändert (Ziehen) oder der Finger noch liegt,
+    // bleibt das Feld weg, damit man beliebig viel markieren kann.
+    let selTimer, touching = false
+    const showWhenStable = delay => {
       clearTimeout(selTimer)
       selTimer = setTimeout(() => {
+        if (touching) return
         const sel = doc.getSelection()
         const text = sel?.toString().trim()
         if (!sel || sel.isCollapsed || !text) { setSelection(s => s?.doc === doc ? null : s); return }
@@ -287,8 +310,16 @@ export default function Reader({ id }) {
         if (index == null) return
         setReactFor(null)
         setSelection({ index, range: sel.getRangeAt(0).cloneRange(), doc, text })
-      }, 250)
+      }, delay)
+    }
+    doc.addEventListener('selectionchange', () => {
+      setSelection(s => s?.doc === doc ? null : s)   // während des Ziehens ausblenden
+      showWhenStable(650)
     })
+    doc.addEventListener('touchstart', () => { touching = true }, { passive: true })
+    const lift = () => { touching = false; showWhenStable(350) }
+    doc.addEventListener('touchend', lift, { passive: true })
+    doc.addEventListener('touchcancel', lift, { passive: true })
     doc.addEventListener('keydown', onKey)
     // Scroll-Modus: am Kapitelende weiterziehen → nächstes Kapitel
     doc.addEventListener('wheel', onWheel, { passive: true })
@@ -377,14 +408,14 @@ export default function Reader({ id }) {
   async function removeBookmark(bm) {
     await deleteBookmark(bm.id)
     noteBookmarkDeleted(bm.id)
-    if (bm.kind === 'line') viewRef.current?.deleteAnnotation({ value: bm.cfi })
+    if (bm.kind === 'line' || bm.kind === 'spicy') viewRef.current?.deleteAnnotation({ value: bm.cfi })
     setBookmarks(await listBookmarks(id))
   }
 
   // Lesezeichen-Linie über der markierten Zeile (es gibt immer nur eine pro Buch –
   // wie ein echtes Lesebändchen)
-  async function setLineBookmark() {
-    const view = viewRef.current, s = selection
+  async function setLineBookmark(s = selection) {
+    const view = viewRef.current
     if (!view || !s) return
     const cfi = view.getCFI(s.index, s.range)
     for (const old of bookmarksRef.current.filter(b => b.kind === 'line')) {
@@ -392,6 +423,7 @@ export default function Reader({ id }) {
       view.deleteAnnotation({ value: old.cfi })
     }
     const ctx = contextOf(s.range)
+    navigator.vibrate?.(15)
     await addBookmark({
       id: newId(), bookId: id, cfi, kind: 'line', label: loc?.chapter ?? '',
       excerpt: ((ctx?.pre ? '…' + ctx.pre.slice(-30) : '') + s.text + (ctx?.post ?? '')).slice(0, 140),
@@ -496,6 +528,48 @@ export default function Reader({ id }) {
     setPanel('search')
   }
 
+  // Spicy-Stelle (nur in privaten Büchern): Linie in Pink mit Chilis, beliebig viele
+  async function setSpicyBookmark(level) {
+    const view = viewRef.current, s = selection
+    if (!view || !s) return
+    const cfi = view.getCFI(s.index, s.range)
+    await addBookmark({
+      id: newId(), bookId: id, cfi, kind: 'spicy', level, label: loc?.chapter ?? '',
+      excerpt: s.text.slice(0, 140), fraction: loc?.fraction ?? 0, createdAt: Date.now(),
+    })
+    s.doc.getSelection()?.removeAllRanges()
+    setSelection(null)
+    const list = await listBookmarks(id)
+    bookmarksRef.current = list
+    setBookmarks(list)
+    view.addAnnotation({ value: cfi, kind: 'spicy', level })
+    scheduleSync(2000)
+  }
+
+  // Doppeltippen/Doppelklick auf ein Wort → Lesezeichen-Linie über dieser Zeile
+  const quickBookmarkRef = useRef(null)
+  quickBookmarkRef.current = (doc, x, y) => {
+    try {
+      const sel = doc.getSelection()
+      let range = sel && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : null
+      if (!range) {
+        const caret = doc.caretRangeFromPoint?.(x, y) ?? (() => {
+          const p = doc.caretPositionFromPoint?.(x, y)
+          if (!p) return null
+          const r = doc.createRange(); r.setStart(p.offsetNode, p.offset); return r
+        })()
+        if (!caret) return
+        sel.removeAllRanges(); sel.addRange(caret)
+        sel.modify?.('move', 'backward', 'word'); sel.modify?.('extend', 'forward', 'word')
+        range = sel.getRangeAt(0).cloneRange()
+      }
+      const text = range.toString().trim()
+      const index = viewRef.current?.renderer.getContents().find(c => c.doc === doc)?.index
+      if (!text || index == null) return
+      setLineBookmark({ index, range, doc, text })
+    } catch (err) { console.warn(err) }
+  }
+
   // ---- Sprünge & Zurück ----
   function markJump() {
     jumping.current = true
@@ -552,7 +626,8 @@ export default function Reader({ id }) {
       )}
 
       {selection && !panel && (
-        <SelectionBar categories={categories} onPick={pickCategory} onNote={noteFromSelection} onBookmark={setLineBookmark}
+        <SelectionBar categories={categories} onPick={pickCategory} onNote={noteFromSelection} onBookmark={() => setLineBookmark()}
+          onSpicy={meta?.private ? setSpicyBookmark : undefined}
           onCancel={() => { selection.doc.getSelection()?.removeAllRanges(); setSelection(null) }} />
       )}
       {reactFor && !selection && !panel && !hlSheet && (
@@ -589,6 +664,11 @@ export default function Reader({ id }) {
         <button className="section-continue" onClick={() => turnSection(1)}>
           Weiterziehen oder tippen für das nächste Kapitel
         </button>
+      )}
+
+      {settings.flow === 'scrolled' && settings.readingLine !== false && ready && (
+        <div className="reading-line" aria-hidden="true"
+          style={{ height: `${Math.round(16 * (settings.fontSize / 100) * settings.lineHeight * 1.05)}px` }} />
       )}
 
       <main className="reader-view" ref={containerRef}>
@@ -635,7 +715,7 @@ function blockOf(range) {
 }
 // Feine Linie über der Zeile, quer über die Textspalte, mit kleinem Bändchen am Rand.
 // Wird bei jeder Änderung des Layouts neu gezeichnet (rects sind dann aktuell).
-function drawBookmarkLine(rects, { block }) {
+function drawBookmarkLine(rects, { block, color, label }) {
   const ns = 'http://www.w3.org/2000/svg'
   const g = document.createElementNS(ns, 'g')
   const r = [...rects].find(x => x.width > 0) ?? rects[0]
@@ -651,13 +731,20 @@ function drawBookmarkLine(rects, { block }) {
   line.setAttribute('x1', left); line.setAttribute('x2', right)
   line.setAttribute('y1', y); line.setAttribute('y2', y)
   line.setAttribute('stroke-width', '2'); line.setAttribute('stroke-linecap', 'round')
-  line.style.stroke = 'var(--bookmark-line, #d9534f)'
+  line.style.stroke = color ?? 'var(--bookmark-line, #d9534f)'
   line.style.opacity = '.85'
   const ribbon = document.createElementNS(ns, 'path')
   const x = left - 12
   ribbon.setAttribute('d', `M${x} ${y - 9} h8 v16 l-4 -3.5 l-4 3.5 z`)
-  ribbon.style.fill = 'var(--bookmark-line, #d9534f)'
+  ribbon.style.fill = color ?? 'var(--bookmark-line, #d9534f)'
   g.append(line, ribbon)
+  if (label) {
+    const t = document.createElementNS(ns, 'text')
+    t.setAttribute('x', right - 2); t.setAttribute('y', y - 4)
+    t.setAttribute('text-anchor', 'end'); t.setAttribute('font-size', '11')
+    t.textContent = label
+    g.append(t)
+  }
   return g
 }
 

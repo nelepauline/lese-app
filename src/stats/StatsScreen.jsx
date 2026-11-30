@@ -4,6 +4,7 @@ import Icon from '../components/Icon.jsx'
 import { navigate } from '../lib/router.js'
 import { useStats, dayKey } from '../services/stats.js'
 import { listBooks, getAllProgress } from '../db/db.js'
+import { usePrivate } from '../services/privateMode.js'
 import Cover from '../components/Cover.jsx'
 import Sheet from '../components/Sheet.jsx'
 
@@ -20,7 +21,20 @@ const total = d => (d?.read ?? 0) + (d?.listen ?? 0)
 const addDays = (date, n) => { const d = new Date(date); d.setDate(d.getDate() + n); return d }
 
 export default function StatsScreen() {
-  const s = useStats()
+  const stats = useStats()
+  // Private Bücher erscheinen nur, wenn das private Regal gerade offen ist
+  const priv = usePrivate()
+  const [privateBooks, setPrivateBooks] = useState({ ids: new Set(), titles: new Set() })
+  useEffect(() => {
+    listBooks().then(bs => { const p = bs.filter(b => b.private); setPrivateBooks({ ids: new Set(p.map(b => b.id)), titles: new Set(p.map(b => b.title)) }) })
+  }, [])
+  const isPrivate = x => privateBooks.ids.has(x.b) || privateBooks.titles.has(x.t ?? x.title)
+  const s = priv.unlocked ? stats : {
+    ...stats,
+    sessions: stats.sessions.filter(x => !isPrivate(x)),
+    bookTotals: stats.bookTotals.filter(b => !isPrivate(b)),
+    topBooks: stats.topBooks.filter(b => !isPrivate(b)),
+  }
   const goalSec = s.goal * 60
   const todaySec = total(s.today)
   const ring = Math.min(1, todaySec / goalSec)
@@ -57,9 +71,9 @@ export default function StatsScreen() {
       </section>
 
       <WeekChart days={s.days} goalSec={goalSec} />
-      <FinishedYear />
+      <FinishedYear showPrivate={priv.unlocked} />
       <MonthCovers sessions={s.sessions} days={s.days} goalSec={goalSec} />
-      <WeekTimeline sessions={s.sessions} />
+      <WeekTimeline sessions={qualifying(s.sessions, goalSec)} />
       <Calendar days={s.days} goalSec={goalSec} />
 
       <section className="stats-card">
@@ -74,7 +88,7 @@ export default function StatsScreen() {
         </table>
       </section>
 
-      <BookHistory sessions={s.sessions} totals={s.bookTotals} />
+      <BookHistory sessions={qualifying(s.sessions, goalSec)} allSessions={s.sessions} totals={s.bookTotals} goalSec={goalSec} />
 
 
     </div>
@@ -165,6 +179,15 @@ function Calendar({ days, goalSec }) {
       </div>
     </section>
   )
+}
+
+// Kurzes Reintippen weglassen: nur Zeiträume von Büchern, in denen an dem Tag
+// insgesamt mindestens so lange gelesen/gehört wurde wie das Tagesziel
+function qualifying(sessions, goalSec) {
+  const sum = new Map()
+  const key = x => `${dayKey(new Date(x.s))}|${x.b ?? x.t}`
+  for (const x of sessions) sum.set(key(x), (sum.get(key(x)) ?? 0) + (x.e - x.s) / 1000)
+  return sessions.filter(x => sum.get(key(x)) >= goalSec)
 }
 
 // ---- Wochenansicht: wann am Tag gelesen/gehört wurde, Farbe = Buch ----
@@ -267,7 +290,8 @@ function WeekTimeline({ sessions }) {
 }
 
 // ---- Bücher-Verlauf: wann welches Buch gelesen wurde ----
-function BookHistory({ sessions, totals }) {
+function BookHistory({ sessions, allSessions, totals, goalSec }) {
+  const allTitles = useMemo(() => new Set(allSessions.map(x => x.t)), [allSessions])
   const list = useMemo(() => {
     const m = new Map()
     for (const x of sessions) {
@@ -277,12 +301,12 @@ function BookHistory({ sessions, totals }) {
       o.days.add(dayKey(new Date(x.s))); o.kind.add(x.k)
       m.set(t, o)
     }
-    // Bücher mit Gesamtzeit, aber (noch) ohne Zeiträume auch zeigen
-    for (const b of totals) if (!m.has(b.title)) m.set(b.title, { title: b.title, first: null, last: null, days: new Set(), kind: new Set([b.type === 'audiobook' ? 'listen' : 'read']) })
+    // Bücher mit Gesamtzeit, aber (noch) ohne Zeiträume auch zeigen – nur, wenn es mehr war als kurzes Reintippen
+    for (const b of totals) if (!m.has(b.title) && total(b) >= goalSec && !allTitles.has(b.title)) m.set(b.title, { title: b.title, first: null, last: null, days: new Set(), kind: new Set([b.type === 'audiobook' ? 'listen' : 'read']) })
     return [...m.values()]
       .map(o => ({ ...o, sec: Math.max(o.sesSec ?? 0, (() => { const t = totals.find(b => b.title === o.title); return t ? total(t) : 0 })()) }))
       .sort((a, b) => (b.last ?? 0) - (a.last ?? 0) || b.sec - a.sec)
-  }, [sessions, totals])
+  }, [sessions, totals, allTitles, goalSec])
   if (!list.length) return null
   const fmt = t => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })
   const max = Math.max(...list.map(b => b.sec), 1)
@@ -362,7 +386,9 @@ function MonthCovers({ sessions, days: dayTotals, goalSec }) {
   const count = Math.round((nextMonth - first) / 864e5)
   const cells = [...Array(lead).fill(null), ...Array.from({ length: count }, (_, i) => addDays(first, i))]
   const todayKey = dayKey()
-  const entries = k => [...(days.get(k)?.values() ?? [])].sort((a, b) => (b.read + b.listen) - (a.read + a.listen))
+  // nur Bücher, in denen an dem Tag mindestens so lange gelesen wurde wie das Tagesziel
+  const entries = k => [...(days.get(k)?.values() ?? [])].filter(e => e.read + e.listen >= goalSec)
+    .sort((a, b) => (b.read + b.listen) - (a.read + a.listen))
   const monthName = first.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })
 
   return (
@@ -426,7 +452,7 @@ function MonthCovers({ sessions, days: dayTotals, goalSec }) {
 // ---- "Beendet": Bücher pro Monat dieses Jahres, als Balken aus Covern ----
 const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
 
-function FinishedYear() {
+function FinishedYear({ showPrivate }) {
   const [year, setYear] = useState(new Date().getFullYear())
   const [openMonth, setOpenMonth] = useState(null)
   const [data, setData] = useState(null)
@@ -435,7 +461,7 @@ function FinishedYear() {
       const bySync = new Map(books.filter(b => b.syncKey).map(b => [b.syncKey, b]))
       const seen = new Set(), list = []
       for (const b of books) {
-        if (seen.has(b.id)) continue
+        if (seen.has(b.id) || (b.private && !showPrivate)) continue
         // Buchpaar nur einmal (mit E-Book-Cover), frühestes Beendet-Datum
         const partner = b.pair?.partnerKey ? bySync.get(b.pair.partnerKey) : null
         const members = partner && partner.pair?.partnerKey === b.syncKey ? [b, partner] : [b]
@@ -446,7 +472,7 @@ function FinishedYear() {
       }
       setData(list)
     })
-  }, [])
+  }, [showPrivate])
   if (!data) return null
   const inYear = data.filter(x => new Date(x.at).getFullYear() === year).sort((a, b) => a.at - b.at)
   const months = MONTHS.map((_, m) => inYear.filter(x => new Date(x.at).getMonth() === m))

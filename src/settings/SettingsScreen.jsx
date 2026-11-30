@@ -8,6 +8,8 @@ import { useHardcover } from '../services/hardcover/hardcover.js'
 import { SyncSection, HardcoverSection, BackupSection } from '../library/SyncPanel.jsx'
 import { listBooks, dumpStore, requestPersistentStorage } from '../db/db.js'
 import { fileSize } from '../lib/format.js'
+import PinDialog from '../components/PinDialog.jsx'
+import { usePrivate } from '../services/privateMode.js'
 
 export default function SettingsScreen() {
   const sync = useSyncState()
@@ -43,6 +45,8 @@ export default function SettingsScreen() {
         <h2>Datensicherung</h2>
         <BackupSection />
       </section>
+
+      <MoreSection />
 
       <p className="muted small stats-foot">Darstellung, Farbschema und Sortierung findest du in der Bibliothek unter „Ansicht“,
         die Leseeinstellungen im Buch unter „Aa“.</p>
@@ -133,5 +137,24 @@ function StorageInfo() {
         <button className="btn small" onClick={async () => { await requestPersistentStorage(); load() }}>Speicher vor dem Aufräumen schützen</button>
       )}
     </div>
+  )
+}
+
+// Unauffällig eingeklappt: Zugang zum privaten Regal
+function MoreSection() {
+  const priv = usePrivate()
+  const [pin, setPin] = useState(null)   // 'open' | 'change'
+  return (
+    <details className="more-section">
+      <summary className="muted small">Mehr</summary>
+      <div className="sync-buttons">
+        <button className="btn small" onClick={() => setPin('open')}>Privates Regal</button>
+        {priv.hasPin && <button className="btn small" onClick={() => setPin('change')}>PIN ändern</button>}
+      </div>
+      {pin && (
+        <PinDialog change={pin === 'change' && priv.unlocked} onClose={() => setPin(null)}
+          onDone={() => { setPin(null); if (pin === 'open') navigate('/') }} />
+      )}
+    </details>
   )
 }

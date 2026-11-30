@@ -118,6 +118,16 @@ Oben in der Bibliothek gibt es drei Reiter. „Archiv“ erscheint nur, wenn etw
 Verschieben: beim Buch „…“ → **Regal**, oder ein Buch **lange drücken** → weitere antippen → „→ Will ich lesen“ usw.
 Der Filter Alle/Bücher/Hörbücher ist im Ansicht-Fenster unter „Zeigen“.
 
+## Bücher auf anderen Geräten
+Mit dem Geräte-Abgleich erscheinen Bücher, die nur auf einem anderen Gerät liegen, ausgegraut
+mit „Auf Mac“ o. Ä. (Titel, Autor/in und kleines Cover kommen über den privaten Gist – die
+Buchdatei nicht). Tippen → Datei auswählen; oder über „Hinzufügen“, sie wird automatisch zugeordnet.
+
+## Lesezeichen und Lese-Linie
+- Doppeltippen (Mac: Doppelklick) auf ein Wort setzt die Lesezeichen-Linie über diese Zeile.
+- Im Scroll-Modus markiert eine dezente graue Lese-Linie die Bildschirmmitte (abschaltbar unter „Aa“).
+- Beim Markieren erscheint das Kategorie-Feld erst, wenn die Markierung fertig ist.
+
 ## Archivieren
 „…“ → Buch bearbeiten → **Archivieren** löscht nur die Datei (Speicher frei). Cover, Position,
 Lesezeichen, Markierungen, Notizen, Bilder und Statistik bleiben – im Filter „Archiv“.

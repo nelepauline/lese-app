@@ -68,7 +68,7 @@ async function ensureUser() {
 // ---- Bücher verknüpfen ----
 // book.hardcover = { bookId, title, authors, image, pages, audioSeconds, linkedAt } | { skipped: true, linkedAt }
 export const linkOf = book => (book?.hardcover?.bookId ? book.hardcover : null)
-export const needsLink = book => hardcoverReady() && !book?.hardcover?.bookId && !book?.hardcover?.skipped
+export const needsLink = book => hardcoverReady() && !book?.private && !book?.hardcover?.bookId && !book?.hardcover?.skipped
 
 export function searchQueryFor(book) {
   if (book.isbn) return book.isbn
@@ -135,6 +135,7 @@ const report = (book, text, extra = {}) => setState({ lastSent: { title: book.ti
 export async function pushProgress(bookId, { force = false } = {}) {
   if (!hardcoverReady()) return
   const book = await getBook(bookId)
+  if (book?.private) return   // privates Regal: nie an Hardcover
   const link = linkOf(book)
   if (!link) { if (force) report(book ?? { title: '?' }, 'nicht gesendet – Buch ist nicht mit Hardcover verknüpft', { skipped: true }); return }
   const progress = await getProgress(bookId)
@@ -245,6 +246,7 @@ async function syncHighlight(id) {
   const h = await getHighlight(id)
   if (!h) return
   const book = await getBook(h.bookId)
+  if (book?.private) return   // privates Regal: nie an Hardcover
   const link = linkOf(book)
   if (!link) return // wird nach dem Verknüpfen nachgeholt
   const want = journalFor(h)

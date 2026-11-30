@@ -480,10 +480,12 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 
 /* ===== Ansicht: Regal ===== */
 .shelf-row { margin-bottom: 26px; }
+/* Bücher stehen mittig auf dem Brett (z. B. zwei Bücher in der Mitte) */
 .shelf-books {
   list-style: none; margin: 0; padding: 0 calc(var(--cover-gap) * .6);
-  display: grid; column-gap: var(--cover-gap); align-items: end;
+  display: flex; justify-content: center; column-gap: var(--cover-gap); align-items: flex-end;
 }
+.shelf-books > li { flex: 0 0 calc((100% - (var(--cols) - 1) * var(--cover-gap)) / var(--cols)); }
 .shelf-book { position: relative; min-width: 0; }
 .shelf-book .book-open { display: block; width: 100%; background: none; border: 0; padding: 0; }
 .shelf-book .cover-wrap { margin: 0; }
@@ -996,3 +998,27 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 /* langes Drücken: kein iOS-Vorschau-Menü, keine Textauswahl */
 .book-open, .book-open img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .book-open img { pointer-events: none; }
+
+/* Lese-Linie im Scroll-Modus: dezent grau hinterlegte Zeile in der Bildschirmmitte */
+.reading-line {
+  position: fixed; left: 0; right: 0; top: 50%; transform: translateY(-50%); z-index: 4;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--fg) 6%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--fg) 6%, transparent);
+}
+
+/* ===== Privates Regal ===== */
+.private-title { display: flex; align-items: center; gap: 10px; }
+.private-title .btn { font-size: 13px; font-weight: 500; }
+.pin-form { align-items: center; text-align: center; padding-top: 10px; }
+.pin-input { width: 170px; text-align: center; font-size: 30px; letter-spacing: .6em; padding-left: .6em; }
+.pin-dots { display: flex; gap: 16px; justify-content: center; margin: 14px 0; }
+.pin-dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--fg); }
+.pin-dots i.on { background: var(--fg); }
+.more-section { margin: 4px 4px 12px; }
+.more-section summary { cursor: pointer; list-style: none; padding: 6px 0; }
+.more-section summary::-webkit-details-marker { display: none; }
+.spicy-btn { align-self: stretch; justify-content: center; min-height: 42px; }
+.spicy-levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.spicy-levels .btn { padding: 8px 2px; font-size: 12px; justify-content: center; letter-spacing: -2px; }

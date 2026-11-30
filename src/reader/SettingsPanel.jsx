@@ -60,6 +60,13 @@ export default function SettingsPanel({ onClose }) {
         <Choice value={s.margin} onChange={v => set({ margin: v })}
           options={Object.entries(MARGINS).map(([k, m]) => [k, m.label])} />
 
+        {s.flow === 'scrolled' && (
+          <label className="check">
+            <input type="checkbox" checked={s.readingLine !== false} onChange={e => set({ readingLine: e.target.checked })} />
+            Lese-Linie in der Mitte (beim Scrollen)
+          </label>
+        )}
+
         <label>Ausrichtung</label>
         <Choice value={s.justify} onChange={v => set({ justify: v })}
           options={[[true, 'Blocksatz'], [false, 'Flattersatz']]} />

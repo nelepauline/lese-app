@@ -19,7 +19,7 @@
 import { useSyncExternalStore } from 'react'
 import {
   listBooks, getAllProgress, listBookmarks, addBookmark, deleteBookmark, getBook, getProgress, newId, updateBook, getCover, putCover,
-  listHighlights, putHighlight, deleteHighlight, listImages, putImage, deleteImage,
+  listHighlights, putHighlight, deleteHighlight, listImages, putImage, deleteImage, putBook, deleteBook,
 } from '../../db/db.js'
 import { getCategoryData, applyRemoteCategories } from '../highlights.js'
 import { localStatsForSync, goalForSync, applyRemoteStats, setStatsSyncHook } from '../stats.js'
@@ -31,6 +31,20 @@ const CONF_KEY = 'lese-app:sync'            // { token, gistId, login }
 const DEVICE_KEY = 'lese-app:device'        // { id, name }
 const TOMB_KEY = 'lese-app:sync-deleted'    // { lesezeichenId: zeitpunkt }
 const LAST_KEY = 'lese-app:sync-last'
+const REMOVED_KEY = 'lese-app:removed-books'  // { syncKey: zeitpunkt } – ganz gelöschte Bücher (auch woanders ausblenden)
+const HIDDEN_KEY = 'lese-app:hidden-remote'   // [syncKey] – Bücher anderer Geräte, die hier nicht angezeigt werden sollen
+
+// Buch ganz gelöscht → vermerken (dann verschwindet es auch als Hinweis auf anderen Geräten)
+export function noteBookRemoved(book) {
+  if (!book?.syncKey) return
+  if (book.remoteOnly) {
+    // nur der Hinweis auf ein Buch eines anderen Geräts → hier nicht mehr zeigen
+    const h = new Set(load(HIDDEN_KEY, [])); h.add(book.syncKey); save(HIDDEN_KEY, [...h])
+    return
+  }
+  const r = load(REMOVED_KEY, {}); r[book.syncKey] = Date.now(); save(REMOVED_KEY, r)
+  scheduleSync(2000)
+}
 
 const load = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch { return fallback } }
 const save = (key, v) => { try { v == null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(v)) } catch { /* egal */ } }
@@ -176,6 +190,18 @@ async function merge(remote, tombs) {
     }
     entry.bookmarks ??= {}
 
+    // Welche Geräte haben dieses Buch mit Datei? (für die Hinweise auf den anderen Geräten)
+    const hasFile = book.fileStored !== false && !book.remoteOnly
+    entry.devices ??= {}
+    if (hasFile && entry.devices[me.id] !== me.name) { entry.devices[me.id] = me.name; changed = true }
+    if (!hasFile && entry.devices[me.id]) { delete entry.devices[me.id]; changed = true }
+    if (hasFile && entry.removed && (book.addedAt ?? 0) > entry.removed) { delete entry.removed; changed = true }
+    if (book.remoteOnly) {
+      const names = Object.entries(entry.devices).filter(([id]) => id !== me.id).map(([, n]) => n)
+      if (entry.removed || !names.length) { await deleteBook(book.id); localChanged = true; continue }
+      if (JSON.stringify(names) !== JSON.stringify(book.remoteDevices)) { await updateBook(book.id, { remoteDevices: names }); localChanged = true }
+    }
+
     // Bearbeitete Angaben: die neuere Änderung gewinnt
     const lm = book.metaEditedAt ?? 0, rm = entry.meta
     if (lm && (!rm || lm > rm.updatedAt)) {
@@ -186,6 +212,11 @@ async function merge(remote, tombs) {
       await updateBook(book.id, { ...pick(rm, META), metaEditedAt: rm.updatedAt })
       localChanged = true
     }
+
+    // Privat-Markierung: die neuere Änderung gewinnt (damit private Bücher auch
+    // auf anderen Geräten nur im privaten Regal auftauchen)
+    if (book.privateAt && (!entry.privateAt || book.privateAt > entry.privateAt)) { entry.private = !!book.private; entry.privateAt = book.privateAt; changed = true }
+    else if (entry.privateAt > (book.privateAt ?? 0)) { await updateBook(book.id, { private: !!entry.private, privateAt: entry.privateAt }); localChanged = true }
 
     // Regal (Lese ich / Will ich lesen): die neuere Änderung gewinnt.
     // Das Archiv bleibt pro Gerät (es betrifft ja nur die Datei auf diesem Gerät).
@@ -208,16 +239,24 @@ async function merge(remote, tombs) {
     if (lh?.linkedAt && (!rh || lh.linkedAt > rh.linkedAt)) { entry.hardcover = lh; changed = true }
     else if (rh?.linkedAt && rh.linkedAt > (lh?.linkedAt ?? 0)) { await updateBook(book.id, { hardcover: rh }); localChanged = true }
 
-    // Eigenes Cover: die neuere Änderung gewinnt
+    // Cover für die anderen Geräte bereitstellen (klein, nur einmal)
     const lc = book.coverEditedAt ?? 0, rc = entry.cover?.updatedAt ?? 0
-    if (lc > rc) {
+    if (!entry.cover && hasFile && !lc) {
+      const blob = await getCover(book.id)
+      if (blob) {
+        coverUploads[`${key}.txt`] = await blobToDataUrl(blob)
+        entry.cover = { updatedAt: 1, deviceId: me.id, shared: true }
+        changed = true
+      }
+    } else if (lc > rc) {
+      // Eigenes Cover: die neuere Änderung gewinnt
       const blob = await getCover(book.id)
       if (blob) {
         coverUploads[`${key}.txt`] = await blobToDataUrl(blob)
         entry.cover = { updatedAt: lc, deviceId: me.id }
         changed = true
       }
-    } else if (rc > lc) {
+    } else if (rc > lc && (!entry.cover?.shared || book.remoteOnly)) {
       coverDownloads.push({ book, key, updatedAt: rc })
     }
 
@@ -294,6 +333,7 @@ async function merge(remote, tombs) {
           cfi: bm.cfi, label: bm.label ?? '', excerpt: bm.excerpt ?? '',
           fraction: bm.fraction ?? 0, createdAt: bm.createdAt,
           ...(bm.kind ? { kind: bm.kind } : {}),
+          ...(bm.level ? { level: bm.level } : {}),
         }
         changed = true
       }
@@ -303,6 +343,34 @@ async function merge(remote, tombs) {
       if (tombs[id]) { entry.bookmarks[id] = { deleted: tombs[id] }; changed = true }
       else await addBookmark({ id, bookId: book.id, ...r })
     }
+  }
+
+  // Ganz gelöschte Bücher vermerken
+  const removed = load(REMOVED_KEY, {})
+  for (const [key, at] of Object.entries(removed)) {
+    if (remote.books[key] && !(remote.books[key].removed >= at)) { remote.books[key].removed = at; changed = true }
+  }
+  save(REMOVED_KEY, {})
+
+  // Bücher, die nur auf anderen Geräten liegen → hier ausgegraut als Hinweis anlegen
+  const localKeys = new Set(books.map(b => b.syncKey).filter(Boolean))
+  const hidden = new Set(load(HIDDEN_KEY, []))
+  for (const [key, entry] of Object.entries(remote.books)) {
+    if (localKeys.has(key) || hidden.has(key) || entry.removed) continue
+    const names = Object.entries(entry.devices ?? {}).filter(([id]) => id !== me.id).map(([, n]) => n)
+    if (!names.length) continue
+    const book = {
+      id: newId(), syncKey: key, type: entry.type ?? 'epub',
+      title: entry.meta?.title || entry.title || 'Buch', author: entry.meta?.author ?? entry.author ?? '',
+      series: entry.meta?.series ?? '', seriesIndex: entry.meta?.seriesIndex ?? '',
+      fileStored: false, source: 'local', remoteOnly: true, remoteDevices: names,
+      private: !!entry.private, privateAt: entry.privateAt,
+      shelf: entry.shelf?.value, shelfAt: entry.shelf?.at,
+      addedAt: Date.now(), lastOpenedAt: 0,
+    }
+    await putBook(book)
+    if (entry.cover?.updatedAt) coverDownloads.push({ book, key, updatedAt: entry.cover.updatedAt })
+    localChanged = true
   }
 
   // Cover und Bilder hochladen (vor der Hauptdatei, damit nie auf ein fehlendes Bild verwiesen wird)

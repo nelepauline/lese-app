@@ -1,10 +1,12 @@
+import { useState } from 'react'
 // Leiste unten im Reader:
 //  - Text markiert → Kategorie antippen (oder gleich eine Notiz schreiben)
 //  - direkt danach → schnell eine Reaktion vergeben
 import { colorOf, REACTIONS } from '../services/highlights.js'
 
 // Großes Feld von unten: große Farbflächen je Kategorie, dazu Lesezeichen und Notiz
-export function SelectionBar({ categories, onPick, onNote, onBookmark, onCancel }) {
+export function SelectionBar({ categories, onPick, onNote, onBookmark, onCancel, onSpicy }) {
+  const [levels, setLevels] = useState(false)
   return (
     <div className="hl-panel" role="toolbar" aria-label="Markieren">
       <div className="hl-tiles">
@@ -16,6 +18,15 @@ export function SelectionBar({ categories, onPick, onNote, onBookmark, onCancel 
           </button>
         ))}
       </div>
+      {onSpicy && (levels ? (
+        <div className="spicy-levels" role="group" aria-label="Spicy-Stufe">
+          {[1, 2, 3, 4, 5].map(n => (
+            <button key={n} className="btn" onClick={() => onSpicy(n)} aria-label={`Stufe ${n}`}>{'🌶️'.repeat(n)}</button>
+          ))}
+        </div>
+      ) : (
+        <button className="btn spicy-btn" onClick={() => setLevels(true)}>🌶️ Spicy-Stelle merken</button>
+      ))}
       <div className="hl-panel-actions">
         <button className="btn" onClick={onBookmark}>🔖 Lesezeichen</button>
         <button className="btn" onClick={onNote}>Notiz</button>

@@ -8,7 +8,7 @@ import HardcoverLinkSheet from '../components/HardcoverLink.jsx'
 import { useHardcover, linkOf, unlinkBook } from '../services/hardcover/hardcover.js'
 import { partnerOf, pairBooks, unpair, pairCandidates } from '../services/pairing.js'
 
-export default function EditBook({ book, allSeries, allAuthors, cloudName, onClose, onSaved, onDelete, onRemoveDownload, onArchive, shelves = [], shelf, onMove }) {
+export default function EditBook({ book, allSeries, allAuthors, cloudName, onClose, onSaved, onDelete, onRemoveDownload, onArchive, shelves = [], shelf, onMove, canPrivate }) {
   const [form, setForm] = useState({
     title: book.title ?? '',
     author: book.author ?? '',
@@ -150,12 +150,19 @@ export default function EditBook({ book, allSeries, allAuthors, cloudName, onClo
           </>
         )}
 
+        {canPrivate && (
+          <label className="check">
+            <input type="checkbox" checked={!!book.private} onChange={e => onMove(e.target.checked ? 'private' : 'public')} />
+            Privat (nur im privaten Regal)
+          </label>
+        )}
+
         <div className="edit-danger">
           {book.remote && book.fileStored !== false && (
             <button type="button" className="btn" onClick={() => onRemoveDownload(book)}>Download entfernen</button>
           )}
           {!book.remote && (
-            <button type="button" className="btn btn-danger" onClick={() => onDelete(book)}>Ganz löschen</button>
+            <button type="button" className="btn btn-danger" onClick={() => onDelete(book)}>{book.remoteOnly ? 'Hier ausblenden' : 'Ganz löschen'}</button>
           )}
           {book.remote && <p className="muted small">Das Buch liegt in {cloudName}.</p>}
         </div>

@@ -1,16 +1,18 @@
 // Bibliothek: alle Bücher und Hörbücher mit Cover, Titel, Autor und Fortschritt.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { listBooks, getAllProgress, deleteBook, setArchived, setShelf } from '../db/db.js'
+import { listBooks, getAllProgress, deleteBook, setArchived, setShelf, updateBook } from '../db/db.js'
 import { importFile, isMissingFile, attachFile, analyzeFile } from '../services/importer.js'
 import { navigate } from '../lib/router.js'
 import { percent, fileSize } from '../lib/format.js'
 import { useAudio } from '../player/AudioProvider.jsx'
 import Cover from '../components/Cover.jsx'
 import Icon from '../components/Icon.jsx'
-import { useSyncState } from '../services/sync/sync.js'
+import { useSyncState, noteBookRemoved } from '../services/sync/sync.js'
 import CloudPanel from './CloudPanel.jsx'
 import { useCloudState, download, removeDownload, signIn, clearError, PROVIDER_NAME } from '../services/cloud/cloudLibrary.js'
 import EditBook from './EditBook.jsx'
+import PinDialog from '../components/PinDialog.jsx'
+import { usePrivate, visibleInMode, lock } from '../services/privateMode.js'
 import ViewPanel from './ViewPanel.jsx'
 import Plant, { seeded } from './Plant.jsx'
 
@@ -90,7 +92,11 @@ const authorSortKey = author => {
 const bySeries = (a, b) => (seriesNumber(a) - seriesNumber(b)) || byText(a.title, b.title)
 
 export default function Library() {
-  const [books, setBooks] = useState(null)
+  const [allBooks, setBooks] = useState(null)
+  // Privates Regal: im normalen Modus unsichtbar, im privaten Modus nur diese
+  const priv = usePrivate()
+  const books = allBooks && allBooks.filter(b => visibleInMode(b, priv.unlocked))
+  const [pinOpen, setPinOpen] = useState(false)
   const [progress, setProgress] = useState({})
   const [tab, setTab] = useState(() => sessionStorage.getItem('lib-tab') || 'reading')
   const [selecting, setSelecting] = useState(false)     // Mehrfachauswahl
@@ -166,7 +172,8 @@ export default function Library() {
     for (const [i, file] of files.entries()) {
       setBusy(files.length > 1 ? `Importiere ${i + 1} von ${files.length} …` : `Importiere „${file.name}“ …`)
       try {
-        const { duplicate, attached } = await importFile(file)
+        const { duplicate, attached, book: imported } = await importFile(file)
+        if (priv.unlocked && imported && !imported.private) await updateBook(imported.id, { private: true, privateAt: Date.now() })
         if (attached) reattached++
         else if (!duplicate) added++
       } catch (err) {
@@ -182,8 +189,11 @@ export default function Library() {
   }
 
   async function onDelete(book) {
-    if (!confirm(`„${book.title}“ ganz löschen? Markierungen, Notizen und Bilder dieses Buchs gehen verloren (deine Lese-Statistik bleibt). Tipp: „Archivieren“ gibt den Speicher frei und behält alles.`)) return
+    if (book.remoteOnly) {
+      if (!confirm(`„${book.title}“ auf diesem Gerät nicht mehr anzeigen? Auf ${(book.remoteDevices ?? []).join(', ') || 'dem anderen Gerät'} bleibt es.`)) return
+    } else if (!confirm(`„${book.title}“ ganz löschen? Markierungen, Notizen und Bilder dieses Buchs gehen verloren (deine Lese-Statistik bleibt). Tipp: „Archivieren“ gibt den Speicher frei und behält alles.`)) return
     if (audio.book?.id === book.id) audio.close()
+    noteBookRemoved(book)
     await deleteBook(book.id)
     setEditing(null)
     refresh()
@@ -192,6 +202,11 @@ export default function Library() {
   // Bücher in ein Regal verschieben (Buchpaare immer gemeinsam)
   async function moveBooks(list, target) {
     const all = list.flatMap(b => b.partner ? [b, b.partner] : [b])
+    if (target === 'private' || target === 'public') {
+      for (const b of all) await updateBook(b.id, { private: target === 'private', privateAt: Date.now() })
+      refresh()
+      return true
+    }
     if (target === 'archive') {
       const n = list.length
       if (!confirm(`${n === 1 ? `„${list[0].title}“` : `${n} Bücher`} archivieren? Die Dateien werden vom Gerät gelöscht (Speicher frei). Cover, Position, Markierungen, Notizen und Statistik bleiben.`)) return false
@@ -240,6 +255,17 @@ export default function Library() {
       setBusy(null)
       refresh()
     }
+  }
+
+  // Überschrift lange drücken → PIN für das private Regal
+  const titleTimer = useRef(null)
+  const titlePress = {
+    onPointerDown: () => { clearTimeout(titleTimer.current); titleTimer.current = setTimeout(() => setPinOpen(true), 800) },
+    onPointerUp: () => clearTimeout(titleTimer.current),
+    onPointerLeave: () => clearTimeout(titleTimer.current),
+    onPointerCancel: () => clearTimeout(titleTimer.current),
+    onContextMenu: e => e.preventDefault(),
+    style: { WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' },
   }
 
   // Langes Drücken auf ein Buch: Auswahl starten (dieses Buch ist gleich markiert)
@@ -348,7 +374,7 @@ export default function Library() {
             {selecting && <span className={`select-mark ${selected.has(book.id) ? 'on' : ''}`} aria-hidden="true"><Icon name="check" size={14} /></span>}
             {(book.type === 'audiobook' || book.partner) && <span className="badge" title={book.partner ? 'E-Book + Hörbuch' : 'Hörbuch'}><Icon name="headphones" size={14} /></span>}
             {inCloud && dl == null && <span className="badge badge-left" title={`In ${PROVIDER_NAME} – zum Herunterladen tippen`}><Icon name="cloud" size={14} /></span>}
-            {missing && <span className="missing-badge">{book.archived ? 'Archiv' : 'Datei fehlt'}</span>}
+            {missing && <span className="missing-badge">{book.archived ? 'Archiv' : book.remoteOnly ? `Auf ${(book.remoteDevices ?? []).join(', ') || 'anderem Gerät'}` : 'Datei fehlt'}</span>}
             {dl != null && (
               <div className="download-overlay">
                 <div className="download-ring" style={{ '--p': dl }} />
@@ -363,7 +389,7 @@ export default function Library() {
         <div className="book-meta">
           {missing ? (
             <>
-              <span className="book-percent cloud-size">{p ? `${percent(f)} · ` : ''}{book.archived ? 'archiviert' : 'Datei fehlt'}</span>
+              <span className="book-percent cloud-size">{p ? `${percent(f)} · ` : ''}{book.archived ? 'archiviert' : book.remoteOnly ? 'nicht hier' : 'Datei fehlt'}</span>
               <button className="icon-btn small" onClick={() => open(book)}
                 aria-label="Datei auswählen" title="Datei auswählen"><Icon name="plus" size={16} /></button>
             </>
@@ -402,7 +428,7 @@ export default function Library() {
             {selecting && <span className={`select-mark ${selected.has(book.id) ? 'on' : ''}`} aria-hidden="true"><Icon name="check" size={14} /></span>}
             {(book.type === 'audiobook' || book.partner) && <span className="badge" title={book.partner ? 'E-Book + Hörbuch' : 'Hörbuch'}><Icon name="headphones" size={14} /></span>}
             {inCloud && dl == null && !missing && <span className="badge badge-left"><Icon name="cloud" size={14} /></span>}
-            {missing && <span className="missing-badge">{book.archived ? 'Archiv' : 'Datei fehlt'}</span>}
+            {missing && <span className="missing-badge">{book.archived ? 'Archiv' : book.remoteOnly ? `Auf ${(book.remoteDevices ?? []).join(', ') || 'anderem Gerät'}` : 'Datei fehlt'}</span>}
             {f > 0 && !inCloud && <div className="shelf-progress"><span style={{ width: `${f * 100}%` }} /></div>}
             {dl != null && (
               <div className="download-overlay">
@@ -454,7 +480,7 @@ export default function Library() {
         <div className="shelf">
           {rows.map((row, i) => (
             <div key={i} className="shelf-row">
-              <ul className="shelf-books" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
+              <ul className="shelf-books" style={{ '--cols': columns }}>
                 {row.map(item => item.book ? renderShelfBook(item.book)
                   : <li key={'plant' + item.plant} className="shelf-plant">
                       <button className="plant-btn" aria-label="Andere Pflanze"
@@ -480,7 +506,15 @@ export default function Library() {
         ...(WOODS[view.wood]?.top ? { '--shelf-top': WOODS[view.wood].top, '--shelf-front': WOODS[view.wood].front } : {}),
       }}>
       <header className="library-header">
-        <h1>Bibliothek</h1>
+        {priv.unlocked ? (
+          <h1 className="private-title">
+            Privat <span aria-hidden="true">🌶️</span>
+            <button className="btn small" onClick={() => { lock(); setTab('reading') }}>Verlassen</button>
+          </h1>
+        ) : (
+          // Versteckter Zugang: Überschrift lange drücken
+          <h1 {...titlePress}>Bibliothek</h1>
+        )}
         <div className="header-actions">
           {cloud.configured && (
             <button className={`icon-btn ${cloud.folder ? (cloud.error ? 'sync-warn' : 'sync-on') : ''}`}
@@ -572,18 +606,27 @@ export default function Library() {
                   if (await moveBooks(list, k)) { setSelected(new Set()); setSelecting(false) }
                 }}>→ {label}</button>
             ))}
+            {priv.hasPin && (
+              <button className="btn" disabled={!selected.size}
+                onClick={async () => {
+                  const list = (books ?? []).filter(b => selected.has(b.id))
+                  if (await moveBooks(list, priv.unlocked ? 'public' : 'private')) { setSelected(new Set()); setSelecting(false) }
+                }}>{priv.unlocked ? '↩ Bibliothek' : '🔒 Privat'}</button>
+            )}
             <button className="btn" onClick={() => { setSelecting(false); setSelected(new Set()) }}>Fertig</button>
           </div>
         </div>
       )}
 
+      {pinOpen && <PinDialog onClose={() => setPinOpen(false)} onDone={() => { setPinOpen(false); setTab('reading') }} />}
       {showCloud && <CloudPanel onClose={() => setShowCloud(false)} />}
       {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} onSort={setSort} groups={GROUPS} woods={WOODS} formats={FILTERS} onClose={() => setShowView(false)} />}
       {editing && (
         <EditBook book={editing} allSeries={allSeries} allAuthors={allAuthors} cloudName={PROVIDER_NAME}
           onClose={() => setEditing(null)} onSaved={refresh}
           onDelete={onDelete} onRemoveDownload={onRemoveDownload} onArchive={onArchive}
-          shelves={SHELVES} shelf={shelfOf(editing)} onMove={async target => { if (await moveBooks([editing], target)) setEditing(null) }} />
+          shelves={SHELVES} shelf={shelfOf(editing)} onMove={async target => { if (await moveBooks([editing], target)) setEditing(null) }}
+          canPrivate={priv.hasPin} />
       )}
     </div>
   )
