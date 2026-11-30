@@ -853,7 +853,7 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .hl-tile:active { transform: scale(.97); filter: brightness(.97); }
 .hl-tile-dot { width: 22px; height: 22px; border-radius: 50%; background: var(--tile-dot); flex-shrink: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--surface) 60%, transparent); }
 .hl-tile-name { overflow: hidden; text-overflow: ellipsis; }
-.hl-panel-actions { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; }
+.hl-panel-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hl-panel-actions .btn { min-height: 44px; justify-content: center; }
 .hl-panel-actions .btn { display: flex; align-items: center; gap: 6px; white-space: nowrap; padding-left: 8px; padding-right: 8px; }
 .pair-list { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
@@ -1033,3 +1033,23 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .shelf-tabs { overflow-x: auto; scrollbar-width: none; }
 .shelf-tabs::-webkit-scrollbar { display: none; }
 .shelf-tabs button { flex: 1 0 auto; padding-left: 10px; padding-right: 10px; }
+
+/* Nachschlagen */
+.lookup { display: flex; flex-direction: column; gap: 14px; padding: 4px 20px; }
+.lookup-term { font-family: Georgia, serif; font-size: 18px; margin: 0; padding: 10px 12px; background: var(--surface2); border-radius: 10px; }
+.lookup h3 { font-size: 13px; margin: 0 0 4px; color: var(--muted); font-weight: 600; }
+.lookup section p { margin: 0 0 6px; line-height: 1.45; }
+.lookup .link-btn { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; font-size: 14px; }
+.lookup-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lookup-actions .btn { justify-content: center; min-height: 44px; }
+.pace-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; }
+
+/* Lichterkette im Dezember */
+.library { position: relative; }
+.library.has-lights { padding-top: calc(env(safe-area-inset-top) + 38px); }
+.lights { position: absolute; left: 0; top: env(safe-area-inset-top); pointer-events: none; overflow: visible; }
+.lights-wire { stroke: color-mix(in srgb, var(--fg) 45%, transparent); stroke-width: 1.2; }
+.lights-cap { fill: color-mix(in srgb, var(--fg) 55%, transparent); }
+.lights-bulb { filter: drop-shadow(0 0 4px currentColor); animation: twinkle 3.2s ease-in-out infinite; }
+@keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .lights-bulb { animation: none; } }

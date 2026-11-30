@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { colorOf, REACTIONS } from '../services/highlights.js'
 
 // Großes Feld von unten: große Farbflächen je Kategorie, dazu Lesezeichen und Notiz
-export function SelectionBar({ categories, onPick, onNote, onBookmark, onCancel, onSpicy }) {
+export function SelectionBar({ categories, onPick, onNote, onBookmark, onCancel, onSpicy, onLookup }) {
   const [levels, setLevels] = useState(false)
   return (
     <div className="hl-panel" role="toolbar" aria-label="Markieren">
@@ -30,6 +30,7 @@ export function SelectionBar({ categories, onPick, onNote, onBookmark, onCancel,
       <div className="hl-panel-actions">
         <button className="btn" onClick={onBookmark}>🔖 Lesezeichen</button>
         <button className="btn" onClick={onNote}>Notiz</button>
+        {onLookup && <button className="btn" onClick={onLookup}>🔎 Nachschlagen</button>}
         <button className="btn" onClick={onCancel} aria-label="Abbrechen">Abbrechen</button>
       </div>
     </div>

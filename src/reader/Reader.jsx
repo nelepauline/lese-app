@@ -5,7 +5,9 @@ import { getBook, getFile, updateBook, listBookmarks, addBookmark, deleteBookmar
 import { saveProgress, getProgress } from '../services/progress.js'
 import { useSettings, useSystemDark, activeScheme, pageTheme, schemeVars, schemeFromPage, MARGINS } from '../settings/settings.js'
 import { navigate } from '../lib/router.js'
-import { percent } from '../lib/format.js'
+import { percent, duration } from '../lib/format.js'
+import { setAmbient, resumeAmbient, pauseAmbient, stopAmbient } from '../services/ambient.js'
+import { paceTracker, charsPerMinute, CHARS_PER_PAGE } from '../services/pace.js'
 import { bookCss } from './bookStyles.js'
 import Icon from '../components/Icon.jsx'
 import TocPanel from './TocPanel.jsx'
@@ -13,6 +15,7 @@ import SearchPanel from './SearchPanel.jsx'
 import SettingsPanel from './SettingsPanel.jsx'
 import NotebookPanel from './NotebookPanel.jsx'
 import HighlightSheet from './HighlightSheet.jsx'
+import LookupSheet from './LookupSheet.jsx'
 import { SelectionBar, ReactBar } from './HighlightBar.jsx'
 import SyncOffer from '../components/SyncOffer.jsx'
 import { checkForNewerPosition, noteBookmarkDeleted, scheduleSync, useSyncState } from '../services/sync/sync.js'
@@ -59,6 +62,8 @@ export default function Reader({ id }) {
   const highlightsRef = useRef([])
   highlightsRef.current = highlights
   const [selection, setSelection] = useState(null)   // { index, range, doc, text }
+  const paceRef = useRef(null)                       // misst dein Lesetempo
+  const [lookup, setLookup] = useState(null)         // { text, lang } – Nachschlagen
   const [reactFor, setReactFor] = useState(null)     // gerade erstellte Markierung (Reaktions-Leiste)
   const [hlSheet, setHlSheet] = useState(null)       // { h, note } – Markierung bearbeiten
   const [notebookTab, setNotebookTab] = useState('highlights')
@@ -173,9 +178,16 @@ export default function Reader({ id }) {
           cfi: d.cfi,
           startCfi, endCfi,
           minutesLeftInChapter: d.time?.section,
+          charsLeftSection: (d.time?.section ?? 0) * 1600,   // foliate rechnet mit 1600 Zeichen je Minute
+          charsLeftBook: (d.time?.total ?? 0) * 1600,
           excerpt: range?.toString().trim().replace(/\s+/g, ' ').slice(0, 140) ?? '',
         }
         setLoc(next)
+        // eigenes Lesetempo messen
+        if (document.visibilityState === 'visible') {
+          paceRef.current ??= paceTracker(id)
+          paceRef.current.step(next.fraction, (d.location?.total ?? 0) * CHARS_PER_PAGE)
+        }
         setEdge(scrollEdge(view))
         tracker.current?.activity()
         // Fortschritt speichern (gebündelt, nicht bei jedem Scrollschritt)
@@ -230,6 +242,8 @@ export default function Reader({ id }) {
       offerRef.current = null
       tracker.current?.stop()
       tracker.current = null
+      paceRef.current?.flush()
+      paceRef.current = null
       leave()  // Buch verlassen → Position speichern und sofort an Hardcover
       scheduleSync(1500)
       view?.close()
@@ -255,6 +269,17 @@ export default function Reader({ id }) {
   }, [page.bg])
 
   // ---- Tippen auf die Seite: links/rechts blättern, Mitte = Leisten ein/aus ----
+  // Hintergrund-Geräusch: läuft nur, solange das Buch offen und sichtbar ist
+  useEffect(() => {
+    setAmbient(settings.ambient, settings.ambientVolume)
+  }, [settings.ambient, settings.ambientVolume])
+  useEffect(() => {
+    const onVis = () => document.visibilityState === 'hidden' ? pauseAmbient() : resumeAmbient()
+    document.addEventListener('visibilitychange', onVis)
+    addEventListener('pointerdown', resumeAmbient)
+    return () => { document.removeEventListener('visibilitychange', onVis); removeEventListener('pointerdown', resumeAmbient); stopAmbient() }
+  }, [])
+
   const attachPageHandlers = useCallback(doc => {
     let lastTap = null, tapTimer = null
     doc.addEventListener('click', e => {
@@ -324,7 +349,7 @@ export default function Reader({ id }) {
     // Scroll-Modus: am Kapitelende weiterziehen → nächstes Kapitel
     doc.addEventListener('wheel', onWheel, { passive: true })
     doc.addEventListener('touchstart', onTouchStart, { passive: true })
-    doc.addEventListener('pointerdown', () => tracker.current?.activity(), { passive: true })
+    doc.addEventListener('pointerdown', () => { tracker.current?.activity(); resumeAmbient() }, { passive: true })
     doc.addEventListener('touchend', onTouchEnd, { passive: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -625,8 +650,9 @@ export default function Reader({ id }) {
         </div>
       )}
 
-      {selection && !panel && (
+      {selection && !panel && !lookup && (
         <SelectionBar categories={categories} onPick={pickCategory} onNote={noteFromSelection} onBookmark={() => setLineBookmark()}
+          onLookup={() => setLookup({ text: selection.text, lang: selection.doc.documentElement.lang || [].concat(viewRef.current?.book?.metadata?.language ?? [])[0] })}
           onSpicy={meta?.private ? setSpicyBookmark : undefined}
           onCancel={() => { selection.doc.getSelection()?.removeAllRanges(); setSelection(null) }} />
       )}
@@ -686,7 +712,8 @@ export default function Reader({ id }) {
         <div className="reader-status">
           <span className="reader-chapter">{loc?.chapter}</span>
           <span>
-            {loc?.minutesLeftInChapter > 0.5 && chrome && <>noch {Math.round(loc.minutesLeftInChapter)} Min. im Kapitel · </>}
+            {chrome && loc?.charsLeftSection > 800 && <>Kapitel {duration(loc.charsLeftSection / charsPerMinute(id) * 60)} · </>}
+            {chrome && loc?.charsLeftBook > 800 && <>Buch {duration(loc.charsLeftBook / charsPerMinute(id) * 60)} · </>}
             {loc ? percent(loc.fraction) : ''}
           </span>
         </div>
@@ -704,6 +731,7 @@ export default function Reader({ id }) {
           onChange={replaceHighlight} onDelete={deleteHl} onSearch={searchFor} onClose={() => setHlSheet(null)} />
       )}
       {panel === 'settings' && <SettingsPanel onClose={closePanel} />}
+      {lookup && <LookupSheet text={lookup.text} lang={lookup.lang} onClose={() => setLookup(null)} />}
     </div>
   )
 }

@@ -13,6 +13,8 @@ import { useCloudState, download, removeDownload, signIn, clearError, PROVIDER_N
 import EditBook from './EditBook.jsx'
 import PinDialog from '../components/PinDialog.jsx'
 import { usePrivate, visibleInMode, lock } from '../services/privateMode.js'
+import Lights, { isLightsSeason } from './Lights.jsx'
+import { useSettings } from '../settings/settings.js'
 import ViewPanel from './ViewPanel.jsx'
 import Plant, { seeded } from './Plant.jsx'
 
@@ -130,6 +132,7 @@ export default function Library() {
   const [plantTaps, setPlantTaps] = useState({})   // Antippen tauscht die Pflanze
   const [showView, setShowView] = useState(false)
   const [width, setWidth] = useState(0)
+  const settings = useSettings()
   const rootRef = useRef()
 
   const changeView = changes => setViewsByMode(all => {
@@ -552,13 +555,15 @@ export default function Library() {
     return <ul className="book-grid">{list.map(renderBook)}</ul>
   }
 
+  const showLights = isLightsSeason() && settings.lights !== false
   return (
     <div ref={rootRef}
-      className={`library layout-${view.layout} size-${view.size} caption-${view.caption} ${view.showProgress ? '' : 'no-progress'} ${audio.book ? 'has-mini-player' : ''}`}
+      className={`library layout-${view.layout} size-${view.size} caption-${view.caption} ${view.showProgress ? '' : 'no-progress'} ${audio.book ? 'has-mini-player' : ''} ${showLights ? 'has-lights' : ''}`}
       style={{
         '--cover-min': `${coverMin}px`, '--cover-gap': `${coverGap}px`,
         ...(WOODS[view.wood]?.top ? { '--shelf-top': WOODS[view.wood].top, '--shelf-front': WOODS[view.wood].front } : {}),
       }}>
+      {showLights && <Lights width={rootRef.current?.offsetWidth || width} />}
       <header className="library-header">
         {priv.unlocked ? (
           <h1 className="private-title">

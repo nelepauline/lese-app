@@ -2,6 +2,7 @@
 // Sortierung und Farbschema der App.
 import Sheet from '../components/Sheet.jsx'
 import Icon from '../components/Icon.jsx'
+import { isLightsSeason } from './Lights.jsx'
 import { useSettings, updateSettings, useSystemDark, SCHEMES, LIGHT_SCHEMES, DARK_SCHEMES } from '../settings/settings.js'
 
 export const LAYOUTS = [
@@ -128,6 +129,13 @@ export default function ViewPanel({ view, onChange, sort, sorts, onSort, onSort2
             <button key={key} className={(view.sort2 ?? 'none') === key ? 'active' : ''} onClick={() => onSort2(key)}>{label}</button>
           ))}
         </div>
+
+        {isLightsSeason() && (
+          <label className="check">
+            <input type="checkbox" checked={s.lights !== false} onChange={e => updateSettings({ lights: e.target.checked })} />
+            Lichterkette (im Dezember)
+          </label>
+        )}
 
         <label>Hell oder dunkel</label>
         <div className="segmented">

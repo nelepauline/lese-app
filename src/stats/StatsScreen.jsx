@@ -1,5 +1,6 @@
 // Übersicht: Streak, Tagesziel, letzte 7 Tage, Kalender, Zahlen, meistgelesene Bücher.
 import { useEffect, useMemo, useState } from 'react'
+import { paceSummary } from '../services/pace.js'
 import Icon from '../components/Icon.jsx'
 import { navigate } from '../lib/router.js'
 import { useStats, dayKey } from '../services/stats.js'
@@ -85,6 +86,7 @@ export default function StatsScreen() {
             ))}
           </tbody>
         </table>
+        <PaceLine />
       </section>
 
       <BookHistory sessions={qualifying(s.sessions, goalSec)} allSessions={s.sessions} totals={s.bookTotals} goalSec={goalSec} />
@@ -522,5 +524,16 @@ function FinishedYear({ showPrivate }) {
         </Sheet>
       )}
     </section>
+  )
+}
+
+// Eigenes Lesetempo (E-Books), gemessen beim Umblättern
+function PaceLine() {
+  const p = paceSummary()
+  return (
+    <p className="pace-line">
+      <span>Lesetempo</span>
+      {p ? <b>ca. {p.pagesPerHour} Seiten pro Stunde</b> : <span className="muted small">wird noch gemessen …</span>}
+    </p>
   )
 }

@@ -1,6 +1,7 @@
 // Leseeinstellungen: Theme, Schrift, Größe, Zeilenabstand, Ränder, Blocksatz, Blättern/Scrollen
 import Sheet from '../components/Sheet.jsx'
 import { useSettings, updateSettings, useSystemDark, activeScheme, THEMES, FONTS, MARGINS } from '../settings/settings.js'
+import { AMBIENTS, AMBIENT_VOLUMES, setAmbient } from '../services/ambient.js'
 
 function Choice({ options, value, onChange, render }) {
   return (
@@ -74,6 +75,13 @@ export default function SettingsPanel({ onClose }) {
         <label>Lesemodus</label>
         <Choice value={s.flow} onChange={v => set({ flow: v })}
           options={[['paginated', 'Blättern'], ['scrolled', 'Scrollen']]} />
+
+        <label>Hintergrund-Geräusch</label>
+        {/* direkt beim Antippen starten – das iPhone erlaubt Ton nur nach einer Berührung */}
+        <Choice value={s.ambient ?? 'off'} onChange={v => { set({ ambient: v }); setAmbient(v, s.ambientVolume) }} options={AMBIENTS} />
+        {s.ambient && s.ambient !== 'off' && (
+          <Choice value={s.ambientVolume ?? 'mid'} onChange={v => { set({ ambientVolume: v }); setAmbient(s.ambient, v) }} options={AMBIENT_VOLUMES} />
+        )}
       </div>
     </Sheet>
   )

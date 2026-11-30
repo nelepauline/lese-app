@@ -19,6 +19,8 @@ export const DEFAULTS = {
   justify: true,         // Blocksatz
   flow: 'paginated',     // 'paginated' (Blättern) | 'scrolled' (Scrollen)
   playbackRate: 1,       // Hörbuch-Geschwindigkeit
+  ambient: 'off',        // Hintergrund-Geräusch beim Lesen: 'off' | 'rain' | 'fire' | 'sea' | 'noise'
+  ambientVolume: 'mid',  // 'low' | 'mid' | 'high'
 }
 
 // Farbschemata der App (Pastell). page = Farben der Buchseite bei "passend".
