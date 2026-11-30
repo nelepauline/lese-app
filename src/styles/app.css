@@ -1053,3 +1053,20 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .lights-bulb { filter: drop-shadow(0 0 4px currentColor); animation: twinkle 3.2s ease-in-out infinite; }
 @keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .lights-bulb { animation: none; } }
+
+/* Hinzufügen-Menü */
+.add-wrap { position: relative; }
+.add-menu-backdrop { position: fixed; inset: 0; z-index: 30; }
+.add-menu {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 31; width: min(290px, 86vw);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 12px 30px rgba(0,0,0,.16); padding: 6px; display: flex; flex-direction: column; gap: 2px;
+  animation: slide-up .15s ease-out;
+}
+.add-menu button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+  background: none; border: 0; border-radius: 10px; padding: 10px 12px; color: var(--fg); font: inherit;
+}
+.add-menu button:hover { background: var(--surface2); }
+.add-menu b { font-size: 15px; }
+.add-menu span { font-size: 12.5px; color: var(--muted); }

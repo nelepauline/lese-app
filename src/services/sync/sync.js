@@ -196,6 +196,8 @@ async function merge(remote, tombs) {
     if (hasFile && entry.devices[me.id] !== me.name) { entry.devices[me.id] = me.name; changed = true }
     if (!hasFile && entry.devices[me.id]) { delete entry.devices[me.id]; changed = true }
     if (hasFile && entry.removed && (book.addedAt ?? 0) > entry.removed) { delete entry.removed; changed = true }
+    // „Nur ins Regal gestellt“ (ohne Datei): auch auf den anderen Geräten anzeigen
+    if (book.listOnly && !entry.listed) { entry.listed = true; changed = true }
     if (book.remoteOnly) {
       const names = Object.entries(entry.devices).filter(([id]) => id !== me.id).map(([, n]) => n)
       if (entry.removed || !names.length) { await deleteBook(book.id); localChanged = true; continue }
@@ -241,7 +243,7 @@ async function merge(remote, tombs) {
 
     // Cover für die anderen Geräte bereitstellen (klein, nur einmal)
     const lc = book.coverEditedAt ?? 0, rc = entry.cover?.updatedAt ?? 0
-    if (!entry.cover && hasFile && !lc) {
+    if (!entry.cover && (hasFile || book.listOnly) && !lc) {
       const blob = await getCover(book.id)
       if (blob) {
         coverUploads[`${key}.txt`] = await blobToDataUrl(blob)
@@ -358,12 +360,13 @@ async function merge(remote, tombs) {
   for (const [key, entry] of Object.entries(remote.books)) {
     if (localKeys.has(key) || hidden.has(key) || entry.removed) continue
     const names = Object.entries(entry.devices ?? {}).filter(([id]) => id !== me.id).map(([, n]) => n)
-    if (!names.length) continue
+    if (!names.length && !entry.listed) continue
     const book = {
       id: newId(), syncKey: key, type: entry.type ?? 'epub',
       title: entry.meta?.title || entry.title || 'Buch', author: entry.meta?.author ?? entry.author ?? '',
       series: entry.meta?.series ?? '', seriesIndex: entry.meta?.seriesIndex ?? '',
-      fileStored: false, source: 'local', remoteOnly: true, remoteDevices: names,
+      fileStored: false, source: 'local',
+      ...(names.length ? { remoteOnly: true, remoteDevices: names } : { listOnly: true }),
       private: !!entry.private, privateAt: entry.privateAt,
       shelf: entry.shelf?.value, shelfAt: entry.shelf?.at,
       addedAt: Date.now(), lastOpenedAt: 0,

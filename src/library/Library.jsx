@@ -1,7 +1,7 @@
 // Bibliothek: alle Bücher und Hörbücher mit Cover, Titel, Autor und Fortschritt.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { listBooks, getAllProgress, deleteBook, setArchived, setShelf, updateBook } from '../db/db.js'
-import { importFile, isMissingFile, attachFile, analyzeFile } from '../services/importer.js'
+import { importFile, importListOnly, isMissingFile, attachFile, analyzeFile } from '../services/importer.js'
 import { navigate } from '../lib/router.js'
 import { percent, fileSize } from '../lib/format.js'
 import { useAudio } from '../player/AudioProvider.jsx'
@@ -92,6 +92,11 @@ function loadViews(key = VIEW_KEY) {
 export const GROUPS = [['none', 'Keine'], ['author', 'Autor/in'], ['series', 'Serie']]
 export const GROUP_SORTS = [['name', 'A–Z'], ['recent', 'Zuletzt gelesen'], ['count', 'Anzahl']]
 
+// Hinweis auf dem Cover, wenn die Datei nicht auf diesem Gerät ist
+const missingLabel = b => b.archived ? 'Archiv'
+  : b.remoteOnly ? `Auf ${(b.remoteDevices ?? []).join(', ') || 'anderem Gerät'}`
+  : b.listOnly ? 'Nicht geladen' : 'Datei fehlt'
+
 const byText = (a, b) => (a || '').localeCompare(b || '', 'de', { numeric: true, sensitivity: 'base' })
 // Nachname zuerst sortieren: "Jane Austen" → "Austen Jane"
 const authorSortKey = author => {
@@ -132,6 +137,8 @@ export default function Library() {
   const [plantTaps, setPlantTaps] = useState({})   // Antippen tauscht die Pflanze
   const [showView, setShowView] = useState(false)
   const [width, setWidth] = useState(0)
+  const [addMenu, setAddMenu] = useState(false)
+  const listOnlyRef = useRef(false)   // „Nur ins Regal stellen“ (ohne Datei speichern)
   const settings = useSettings()
   const rootRef = useRef()
 
@@ -182,12 +189,14 @@ export default function Library() {
   async function onFiles(e) {
     const files = [...e.target.files]
     e.target.value = ''
+    const listOnly = listOnlyRef.current
+    listOnlyRef.current = false
     const errors = []
     let added = 0, reattached = 0
     for (const [i, file] of files.entries()) {
-      setBusy(files.length > 1 ? `Importiere ${i + 1} von ${files.length} …` : `Importiere „${file.name}“ …`)
+      setBusy(files.length > 1 ? `${listOnly ? 'Lese' : 'Importiere'} ${i + 1} von ${files.length} …` : `${listOnly ? 'Lese' : 'Importiere'} „${file.name}“ …`)
       try {
-        const { duplicate, attached, book: imported } = await importFile(file)
+        const { duplicate, attached, book: imported } = await (listOnly ? importListOnly(file) : importFile(file))
         if (priv.unlocked && imported && !imported.private) await updateBook(imported.id, { private: true, privateAt: Date.now() })
         if (attached) reattached++
         else if (!duplicate) added++
@@ -431,7 +440,7 @@ export default function Library() {
             {selecting && <span className={`select-mark ${selected.has(book.id) ? 'on' : ''}`} aria-hidden="true"><Icon name="check" size={14} /></span>}
             {(book.type === 'audiobook' || book.partner) && <span className="badge" title={book.partner ? 'E-Book + Hörbuch' : 'Hörbuch'}><Icon name="headphones" size={14} /></span>}
             {inCloud && dl == null && <span className="badge badge-left" title={`In ${PROVIDER_NAME} – zum Herunterladen tippen`}><Icon name="cloud" size={14} /></span>}
-            {missing && <span className="missing-badge">{book.archived ? 'Archiv' : book.remoteOnly ? `Auf ${(book.remoteDevices ?? []).join(', ') || 'anderem Gerät'}` : 'Datei fehlt'}</span>}
+            {missing && <span className="missing-badge">{missingLabel(book)}</span>}
             {dl != null && (
               <div className="download-overlay">
                 <div className="download-ring" style={{ '--p': dl }} />
@@ -446,7 +455,7 @@ export default function Library() {
         <div className="book-meta">
           {missing ? (
             <>
-              <span className="book-percent cloud-size">{p ? `${percent(f)} · ` : ''}{book.archived ? 'archiviert' : book.remoteOnly ? 'nicht hier' : 'Datei fehlt'}</span>
+              <span className="book-percent cloud-size">{p ? `${percent(f)} · ` : ''}{book.archived ? 'archiviert' : book.remoteOnly ? 'nicht hier' : book.listOnly ? 'nicht geladen' : 'Datei fehlt'}</span>
               <button className="icon-btn small" onClick={() => open(book)}
                 aria-label="Datei auswählen" title="Datei auswählen"><Icon name="plus" size={16} /></button>
             </>
@@ -485,7 +494,7 @@ export default function Library() {
             {selecting && <span className={`select-mark ${selected.has(book.id) ? 'on' : ''}`} aria-hidden="true"><Icon name="check" size={14} /></span>}
             {(book.type === 'audiobook' || book.partner) && <span className="badge" title={book.partner ? 'E-Book + Hörbuch' : 'Hörbuch'}><Icon name="headphones" size={14} /></span>}
             {inCloud && dl == null && !missing && <span className="badge badge-left"><Icon name="cloud" size={14} /></span>}
-            {missing && <span className="missing-badge">{book.archived ? 'Archiv' : book.remoteOnly ? `Auf ${(book.remoteDevices ?? []).join(', ') || 'anderem Gerät'}` : 'Datei fehlt'}</span>}
+            {missing && <span className="missing-badge">{missingLabel(book)}</span>}
             {f > 0 && !inCloud && <div className="shelf-progress"><span style={{ width: `${f * 100}%` }} /></div>}
             {dl != null && (
               <div className="download-overlay">
@@ -589,10 +598,25 @@ export default function Library() {
             onClick={() => navigate('/settings')} aria-label="Einstellungen" title="Einstellungen (Abgleich, Hardcover, Sicherung)">
             <Icon name="gear" />
           </button>
-          <button className="btn btn-primary btn-add" onClick={() => fileInput.current.click()} disabled={!!busy}
-            aria-label="Hinzufügen">
-            <Icon name="plus" size={18} /> <span>Hinzufügen</span>
-          </button>
+          <div className="add-wrap">
+            <button className="btn btn-primary btn-add" onClick={() => setAddMenu(m => !m)} disabled={!!busy}
+              aria-label="Hinzufügen" aria-expanded={addMenu}>
+              <Icon name="plus" size={18} /> <span>Hinzufügen</span>
+            </button>
+            {addMenu && (
+              <>
+                <div className="add-menu-backdrop" onClick={() => setAddMenu(false)} />
+                <div className="add-menu" role="menu">
+                  <button role="menuitem" onClick={() => { setAddMenu(false); listOnlyRef.current = false; fileInput.current.click() }}>
+                    <b>Bücher & Hörbücher</b><span>werden auf diesem Gerät gespeichert</span>
+                  </button>
+                  <button role="menuitem" onClick={() => { setAddMenu(false); listOnlyRef.current = true; fileInput.current.click() }}>
+                    <b>Nur ins Regal stellen</b><span>ohne Datei – zeigt, was du hast, braucht kaum Speicher</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
         {/* kein "accept"-Filter: iOS erkennt .m4b sonst teils nicht */}
         <input ref={fileInput} type="file" multiple hidden onChange={onFiles} />

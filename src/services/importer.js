@@ -55,7 +55,7 @@ export const isMissingFile = b => b.fileStored === false && !b.remote
 export async function attachFile(book, file, analyzed) {
   const { type, blob, cover, syncKey } = analyzed ?? await analyzeFile(file)
   const hasCover = !!(await getCover(book.id))
-  const updated = { ...book, type, fileName: file.name, size: file.size, syncKey: book.syncKey || syncKey, fileStored: true, source: 'local', archived: false, archivedAt: undefined, remoteOnly: false, remoteDevices: undefined }
+  const updated = { ...book, type, fileName: file.name, size: file.size, syncKey: book.syncKey || syncKey, fileStored: true, source: 'local', archived: false, archivedAt: undefined, remoteOnly: false, remoteDevices: undefined, listOnly: false }
   await storeDownload(updated, blob, hasCover ? null : cover)
   requestPersistentStorage()
   return updated
@@ -88,5 +88,25 @@ export async function importFile(file) {
   }
   await addBook(book, blob, cover)
   requestPersistentStorage()
+  return { book, duplicate: false }
+}
+
+// Nur ins Regal stellen: Titel, Autor/in, Cover, Länge und Kapitel übernehmen,
+// die Datei selbst aber NICHT speichern (spart Speicher). Später dieselbe Datei
+// noch einmal auswählen → sie wird angehängt und das Buch ist abspielbar.
+export async function importListOnly(file) {
+  const existing = await listBooks()
+  const dup = existing.find(b => b.fileName === file.name && b.size === file.size)
+  if (dup) return { book: dup, duplicate: true }
+  const { type, meta, cover, syncKey } = await analyzeFile(file)
+  if (existing.some(b => b.syncKey && b.syncKey === syncKey)) return { duplicate: true }
+  const book = {
+    id: newId(), type, ...meta,
+    fileName: file.name, size: file.size, syncKey,
+    source: 'local', fileStored: false, listOnly: true,
+    addedAt: Date.now(), lastOpenedAt: 0,
+    shelf: 'want', shelfAt: Date.now(),
+  }
+  await addBook(book, null, cover)
   return { book, duplicate: false }
 }
