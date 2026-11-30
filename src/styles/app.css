@@ -1050,7 +1050,7 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .lights { position: absolute; left: 0; top: env(safe-area-inset-top); pointer-events: none; overflow: visible; }
 .lights-wire { stroke: color-mix(in srgb, var(--fg) 45%, transparent); stroke-width: 1.2; }
 .lights-cap { fill: color-mix(in srgb, var(--fg) 55%, transparent); }
-.lights-bulb { filter: drop-shadow(0 0 4px currentColor); animation: twinkle 3.2s ease-in-out infinite; }
+.lights-bulb { filter: drop-shadow(0 0 4px currentColor); animation: twinkle 3.2s ease-in-out 5; }   /* nur kurz funkeln, dann ruhig leuchten (Akku) */
 @keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .lights-bulb { animation: none; } }
 

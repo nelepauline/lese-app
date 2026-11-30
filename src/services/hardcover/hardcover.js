@@ -19,7 +19,9 @@ const SENT_KEY = 'lese-app:hc-sent'        // { bookId: { value, at } } zuletzt 
 const load = (key, fb) => { try { return JSON.parse(localStorage.getItem(key)) ?? fb } catch { return fb } }
 const save = (key, v) => { try { v == null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(v)) } catch { /* egal */ } }
 
-export const PROGRESS_INTERVAL = 60_000
+// Fortschritt beim Lesen höchstens alle 10 Min. senden (Akku) – beim Verlassen
+// des Buchs bzw. bei Pause im Hörbuch wird sofort gesendet.
+export const PROGRESS_INTERVAL = 10 * 60_000
 export const PRIVACY_FOLLOWERS = 2
 
 // ---- Zustand für die Oberfläche ----

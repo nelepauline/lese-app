@@ -83,14 +83,14 @@ export function startTracking(kind, book, isActive) {
   let lastActivity = Date.now()
   const tick = () => {
     const now = Date.now()
-    const delta = Math.min(now - last, 15_000) / 1000 // nach Pausen nicht nachzählen
+    const delta = Math.min(now - last, 20_000) / 1000 // nach Pausen nicht nachzählen
     last = now
     const active = kind === 'listen'
       ? isActive()
       : document.visibilityState === 'visible' && now - lastActivity < 120_000
     if (active && delta > 0) add(kind, book, delta)
   }
-  const timer = setInterval(tick, 5000)
+  const timer = setInterval(tick, 15_000)   // alle 15 s reicht (Akku)
   const onHide = () => { if (document.visibilityState === 'hidden') { tick(); flush() } }
   document.addEventListener('visibilitychange', onHide)
   return {

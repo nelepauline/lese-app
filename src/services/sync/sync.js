@@ -96,6 +96,8 @@ export function syncNow() {
   return run
 }
 
+const BACKGROUND_SYNC = 5 * 60_000
+
 // Abgleich vormerken. Ein bereits früher geplanter Termin bleibt bestehen.
 export function scheduleSync(delay = 30_000) {
   if (!conf?.token) return
@@ -494,11 +496,14 @@ export function initSync() {
   if (started) return
   started = true
   // Jede gespeicherte Position (Reader & Player) plant einen Abgleich ein
-  registerSyncTarget({ push: async () => scheduleSync() })
-  setStatsSyncHook(() => scheduleSync())
+  // (Akku sparen: beim Lesen/Hören nur alle 5 Min. – beim Verlassen des Buchs
+  //  oder der App wird sowieso sofort abgeglichen)
+  registerSyncTarget({ push: async () => scheduleSync(BACKGROUND_SYNC) })
+  setStatsSyncHook(() => scheduleSync(BACKGROUND_SYNC))
   document.addEventListener('visibilitychange', () => {
     if (!conf?.token) return
-    if (document.visibilityState === 'visible') syncNow().catch(() => {})
+    // zurück in der App: abgleichen – aber nicht bei jedem kurzen Wechsel (höchstens jede Minute)
+    if (document.visibilityState === 'visible') { if (Date.now() - (state.lastSyncAt || 0) > 60_000) syncNow().catch(() => {}) }
     else if (timer) syncNow().catch(() => {}) // offene Änderungen sofort hochladen
   })
   addEventListener('pagehide', () => { if (timer) syncNow().catch(() => {}) })

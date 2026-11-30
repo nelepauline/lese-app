@@ -56,6 +56,7 @@ export function AudioProvider({ children }) {
   }, [])
 
   // ---- Speichern ----
+  const lastShown = useRef(-1)   // zuletzt angezeigte Position
   const persist = useCallback(() => {
     const a = audioRef.current, b = bookRef.current
     if (!a || !b || !isFinite(a.duration) || !a.duration) return
@@ -155,8 +156,10 @@ export function AudioProvider({ children }) {
     const onTime = () => {
       const b = bookRef.current
       if (!b) return
-      setTime({ position: a.currentTime, duration: a.duration })
-      if (Date.now() - lastSave.current > 5000) persist()
+      // Anzeige nur bei sichtbarer App und höchstens 2× pro Sekunde neu zeichnen (Akku)
+      const hidden = document.visibilityState === 'hidden'
+      if (!hidden && Math.abs(a.currentTime - lastShown.current) >= 0.5) { lastShown.current = a.currentTime; setTime({ position: a.currentTime, duration: a.duration }) }
+      if (Date.now() - lastSave.current > (hidden ? 30_000 : 15_000)) persist()
 
       // Kapitel für den Sperrbildschirm aktualisieren
       const idx = chapterIndexAt(b.chapters ?? [], a.currentTime)
@@ -190,7 +193,10 @@ export function AudioProvider({ children }) {
         setSleepState(sleepRef.current)
       }
     }
-    const onHide = () => { if (document.visibilityState === 'hidden') persist() }
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') persist()
+      else { lastShown.current = a.currentTime; setTime({ position: a.currentTime, duration: a.duration }) }   // zurück in der App: Anzeige aktualisieren
+    }
 
     a.addEventListener('timeupdate', onTime)
     a.addEventListener('play', onPlay)
