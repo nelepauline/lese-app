@@ -1024,3 +1024,7 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .spicy-levels .btn { padding: 8px 2px; font-size: 12px; justify-content: center; letter-spacing: -2px; }
 /* Mac: Cover nicht "ziehen" lassen, sonst bricht das lange Drücken ab */
 .book-open, .book-open * { -webkit-user-drag: none; user-drag: none; }
+/* vier Reiter: bei Platzmangel seitlich scrollen statt quetschen */
+.shelf-tabs { overflow-x: auto; scrollbar-width: none; }
+.shelf-tabs::-webkit-scrollbar { display: none; }
+.shelf-tabs button { flex: 1 0 auto; padding-left: 10px; padding-right: 10px; }

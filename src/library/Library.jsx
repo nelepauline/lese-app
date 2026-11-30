@@ -23,6 +23,8 @@ import { seriesLabel, seriesNumber, bandLabel } from '../services/bookMeta.js'
 
 // Regale (Reiter oben). Archiv erscheint nur, wenn etwas drin ist.
 export const SHELVES = [['reading', 'Lese ich'], ['want', 'Will ich lesen'], ['archive', 'Archiv']]
+// Reiter oben: die Regale plus "Serien" (alle Bücher der Serien, die gerade gelesen werden)
+const TABS = [['reading', 'Lese ich'], ['want', 'Will ich lesen'], ['series', 'Serien'], ['archive', 'Archiv']]
 export const shelfOf = b => b.archived ? 'archive' : b.shelf === 'want' ? 'want' : 'reading'
 
 export const FILTERS = [
@@ -36,6 +38,7 @@ const SORTS = [
   ['title', 'Titel'],
   ['author', 'Autor/in'],
   ['series', 'Reihe (Serie & Band)'],
+  ['next', 'Nächstes zuerst'],
 ]
 
 // Mindestbreite der Cover (px) und Abstand je Größe – schmal (iPhone) / breit
@@ -58,7 +61,9 @@ export const WOODS = {
 }
 const VIEW_KEY = 'lib-view'
 // Jeder Reiter (Lese ich / Will ich lesen / Archiv) hat seine eigene Ansicht
-const VIEW_TABS = ['reading', 'want', 'archive']
+const VIEW_TABS = ['reading', 'want', 'series', 'archive']
+// Reiter "Serien": standardmäßig nach Serie gruppiert, nächstes Buch zuerst
+const SERIES_VIEW = { groupBy: 'series', sort: 'next' }
 function normalizeView(raw) {
   const v = { layout: 'grid', size: 'medium', ...(raw ?? {}) }
   // früher hieß "nach Serie sortieren" automatisch auch "nach Serie gruppieren"
@@ -74,10 +79,11 @@ function normalizeView(raw) {
 function loadViews() {
   let raw = null
   try { raw = JSON.parse(localStorage.getItem(VIEW_KEY)) } catch { /* egal */ }
-  if (raw?.reading) return Object.fromEntries(VIEW_TABS.map(t => [t, normalizeView(raw[t] ?? raw.reading)]))
+  if (raw?.reading) return Object.fromEntries(VIEW_TABS.map(t => [t,
+    normalizeView(raw[t] ?? (t === 'series' ? { ...raw.reading, ...SERIES_VIEW } : raw.reading))]))
   // alte, gemeinsame Ansicht als Start für alle Reiter übernehmen
   const base = normalizeView({ ...(raw ?? {}), sort: raw?.sort ?? localStorage.getItem('lib-sort') ?? 'recent' })
-  return Object.fromEntries(VIEW_TABS.map(t => [t, { ...base }]))
+  return Object.fromEntries(VIEW_TABS.map(t => [t, t === 'series' ? normalizeView({ ...base, ...SERIES_VIEW }) : { ...base }]))
 }
 
 export const GROUPS = [['none', 'Keine'], ['author', 'Autor/in'], ['series', 'Serie']]
@@ -114,7 +120,10 @@ export default function Library() {
   const [editing, setEditing] = useState(null)
   const [views, setViews] = useState(loadViews)
   // Ansicht des aktuellen Reiters (Archiv nur, wenn es Bücher darin gibt)
-  const viewKey = tab === 'archive' && !(books ?? []).some(b => b.archived) ? 'reading' : tab
+  // Serien, aus denen gerade ein Buch bei "Lese ich" liegt
+  const currentSeries = new Set((books ?? []).filter(b => b.series && shelfOf(b) === 'reading').map(b => b.series))
+  const seriesBooks = (books ?? []).filter(b => b.series && currentSeries.has(b.series) && !b.archived)
+  const viewKey = (tab === 'archive' && !(books ?? []).some(b => b.archived)) || (tab === 'series' && !seriesBooks.length) ? 'reading' : tab
   const view = views[viewKey] ?? views.reading
   const sort = view.sort
   const [plantTaps, setPlantTaps] = useState({})   // Antippen tauscht die Pflanze
@@ -338,17 +347,24 @@ export default function Library() {
   }
 
   const archivedCount = (books ?? []).filter(b => b.archived).length
-  const shelfCounts = Object.fromEntries(SHELVES.map(([k]) => [k, (books ?? []).filter(b => shelfOf(b) === k).length]))
-  const activeTab = tab === 'archive' && !archivedCount ? 'reading' : tab
+  const shelfCounts = { ...Object.fromEntries(SHELVES.map(([k]) => [k, (books ?? []).filter(b => shelfOf(b) === k).length])), series: seriesBooks.length }
+  const activeTab = viewKey
   const filter = view.format ?? 'all'
   // Buchpaare erscheinen bei "Bücher" UND bei "Hörbücher"
-  const visible = (books ?? []).filter(b => shelfOf(b) === activeTab &&
+  const visible = (activeTab === 'series' ? seriesBooks : (books ?? []).filter(b => shelfOf(b) === activeTab)).filter(b =>
     (filter === 'all' || b.type === filter || (filter === 'audiobook' && b.partner)))
   // Sortieren: Reihe = nach Serie und Band, Bücher ohne Serie danach nach Titel
   const bySeriesOrder = (a, b) => (!a.series) - (!b.series) || byText(a.series, b.series) || bySeries(a, b)
   if (sort === 'title') visible.sort((a, b) => byText(a.title, b.title))
   if (sort === 'author') visible.sort((a, b) => byText(authorSortKey(a.author), authorSortKey(b.author)) || bySeriesOrder(a, b))
   if (sort === 'series') visible.sort(bySeriesOrder)
+  // "Nächstes zuerst": je Serie das aktuelle bzw. nächste ungelesene Buch vorn, Beendetes ans Ende
+  const isFinished = b => {
+    const ps = [progress[b.id], b.partner && progress[b.partner.id]].filter(Boolean)
+    return !!b.finishedAt || ps.some(p => (p.fraction ?? 0) >= 0.98)
+  }
+  if (sort === 'next') visible.sort((a, b) =>
+    (!a.series) - (!b.series) || byText(a.series, b.series) || isFinished(a) - isFinished(b) || bySeries(a, b))
 
   // Gruppieren (unabhängig vom Sortieren): nach Autor/in oder Serie, mit Überschrift
   let groups = [{ name: null, books: visible }]
@@ -559,7 +575,7 @@ export default function Library() {
       {books?.length > 0 && (
         <div className="library-tools">
           <nav className="segmented shelf-tabs" aria-label="Regale">
-            {SHELVES.filter(([key]) => key !== 'archive' || archivedCount).map(([key, label]) => (
+            {TABS.filter(([key]) => (key !== 'archive' || archivedCount) && (key !== 'series' || seriesBooks.length)).map(([key, label]) => (
               <button key={key} className={activeTab === key ? 'active' : ''} onClick={() => setTab(key)}>
                 {label}{shelfCounts[key] ? <span className="tab-count">{shelfCounts[key]}</span> : null}
               </button>

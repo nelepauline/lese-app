@@ -114,7 +114,9 @@ werden an ihren Namen erkannt, z. B. „Erstes Kapitel“ ↔ „Kapitel 1“) �
 halbe Seite. Öffnest du ein Buch, in dessen Partner du weiter warst, bietet die App den Sprung an.
 
 ## Regale: Lese ich, Will ich lesen, Archiv
-Oben in der Bibliothek gibt es drei Reiter. „Archiv“ erscheint nur, wenn etwas drin ist.
+Oben in der Bibliothek gibt es die Reiter „Lese ich“, „Will ich lesen“, „Serien“ (alle Bände der
+Serien, aus denen gerade ein Buch bei „Lese ich“ liegt – standardmäßig nach Serie gruppiert, das
+nächste Buch zuerst) und „Archiv“. „Serien“ und „Archiv“ erscheinen nur, wenn etwas drin ist.
 Verschieben: beim Buch „…“ → **Regal**, oder ein Buch **lange drücken** (Mac: Rechtsklick oder ⌘-Klick) → weitere antippen → „→ Will ich lesen“ usw.
 Der Filter Alle/Bücher/Hörbücher ist im Ansicht-Fenster unter „Zeigen“.
 
