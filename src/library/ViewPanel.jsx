@@ -23,7 +23,7 @@ const APPEARANCES = [
   ['dark', 'Dunkel'],
 ]
 
-export default function ViewPanel({ view, onChange, sort, sorts, onSort, groups, woods, formats, onClose }) {
+export default function ViewPanel({ view, onChange, sort, sorts, onSort, groups, groupSorts, woods, formats, onClose }) {
   const s = useSettings()
   const systemDark = useSystemDark()
   const darkNow = s.appearance === 'dark' || (s.appearance === 'auto' && systemDark)
@@ -104,7 +104,18 @@ export default function ViewPanel({ view, onChange, sort, sorts, onSort, groups,
           ))}
         </div>
 
-        <label>Sortieren</label>
+        {view.groupBy !== 'none' && (
+          <>
+            <label>Gruppen sortieren</label>
+            <div className="segmented">
+              {groupSorts.map(([key, label]) => (
+                <button key={key} className={view.groupSort === key ? 'active' : ''} onClick={() => onChange({ groupSort: key })}>{label}</button>
+              ))}
+            </div>
+          </>
+        )}
+
+        <label>{view.groupBy !== 'none' ? 'Bücher sortieren' : 'Sortieren'}</label>
         <div className="sort-options">
           {sorts.map(([key, label]) => (
             <button key={key} className={sort === key ? 'active' : ''} onClick={() => onSort(key)}>{label}</button>
