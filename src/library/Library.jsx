@@ -59,6 +59,7 @@ export const WOODS = {
   pine:   { label: 'Kiefer', top: '#efd9a7', front: '#d6b16c' },
 }
 const VIEW_KEY = 'lib-view'
+const ALT_VIEW_KEY = 'lib-view-alt'   // eigene Ansicht im privaten Regal
 // Jeder Reiter (Lese ich / Will ich lesen / Archiv) hat seine eigene Ansicht
 const VIEW_TABS = ['reading', 'want', 'archive']
 function normalizeView(raw) {
@@ -75,9 +76,11 @@ function normalizeView(raw) {
   v.sort2 ??= 'none'          // zweite Sortierung ("dann nach …")
   return v
 }
-function loadViews() {
+function loadViews(key = VIEW_KEY) {
   let raw = null
-  try { raw = JSON.parse(localStorage.getItem(VIEW_KEY)) } catch { /* egal */ }
+  try { raw = JSON.parse(localStorage.getItem(key)) } catch { /* egal */ }
+  // privates Regal: beim ersten Mal mit der normalen Ansicht beginnen
+  if (!raw && key !== VIEW_KEY) return loadViews(VIEW_KEY)
   if (raw?.reading) return Object.fromEntries(VIEW_TABS.map(t => [t, normalizeView(raw[t] ?? raw.reading)]))
   // alte, gemeinsame Ansicht als Start für alle Reiter übernehmen
   const base = normalizeView({ ...(raw ?? {}), sort: raw?.sort ?? localStorage.getItem('lib-sort') ?? 'recent' })
@@ -117,7 +120,9 @@ export default function Library() {
   const stats = useStats()
   const [showCloud, setShowCloud] = useState(false)
   const [editing, setEditing] = useState(null)
-  const [views, setViews] = useState(loadViews)
+  const [viewsByMode, setViewsByMode] = useState(() => ({ normal: loadViews(), alt: loadViews(ALT_VIEW_KEY) }))
+  const mode = priv.unlocked ? 'alt' : 'normal'
+  const views = viewsByMode[mode]
   // Ansicht des aktuellen Reiters (Archiv nur, wenn es Bücher darin gibt)
   const viewKey = !VIEW_TABS.includes(tab) || (tab === 'archive' && !(books ?? []).some(b => b.archived)) ? 'reading' : tab
   const view = views[viewKey] ?? views.reading
@@ -127,10 +132,11 @@ export default function Library() {
   const [width, setWidth] = useState(0)
   const rootRef = useRef()
 
-  const changeView = changes => setViews(vs => {
+  const changeView = changes => setViewsByMode(all => {
+    const vs = all[mode]
     const next = { ...vs, [viewKey]: { ...(vs[viewKey] ?? vs.reading), ...changes } }
-    try { localStorage.setItem(VIEW_KEY, JSON.stringify(next)) } catch { /* egal */ }
-    return next
+    try { localStorage.setItem(mode === 'alt' ? ALT_VIEW_KEY : VIEW_KEY, JSON.stringify(next)) } catch { /* egal */ }
+    return { ...all, [mode]: next }
   })
   const setSort = s => changeView(s === view.sort2 ? { sort: s, sort2: 'none' } : { sort: s })
   const setSort2 = s => changeView({ sort2: s })
@@ -189,6 +195,7 @@ export default function Library() {
     }
     setBusy(null)
     await refresh()
+    if (added) setTab('want')   // neue Bücher stehen bei „Will ich lesen“
     if (errors.length) setMessage(errors.join('\n'))
     else if (reattached && !added) setMessage(reattached === 1 ? 'Datei zugeordnet – das Buch ist wieder lesbar.' : `${reattached} Dateien zugeordnet – die Bücher sind wieder lesbar.`)
     else if (!added) setMessage('Diese Datei ist schon in der Bibliothek.')
@@ -371,6 +378,8 @@ export default function Library() {
   const first = SORT_FNS[sort] ?? none
   const second = (view.sort2 !== sort && SORT_FNS[view.sort2]) || (sort === 'author' ? bySeriesOrder : sort === 'reading' ? SORT_FNS.recent : none)
   visible.sort((a, b) => first(a, b) || second(a, b))
+
+  const allSelected = visible.length > 0 && visible.every(b => selected.has(b.id))
 
   // Gruppieren (unabhängig vom Sortieren): nach Autor/in oder Serie, mit Überschrift
   let groups = [{ name: null, books: visible }]
@@ -642,7 +651,13 @@ export default function Library() {
 
       {selecting && (
         <div className="select-bar" role="toolbar" aria-label="Auswahl verschieben">
-          <span className="select-count">{selected.size ? `${selected.size} ausgewählt` : 'Bücher antippen'}</span>
+          <div className="select-top">
+            <span className="select-count">{selected.size ? `${selected.size} ausgewählt` : 'Bücher antippen'}</span>
+            <button className="link-btn select-all"
+              onClick={() => setSelected(allSelected ? new Set() : new Set(visible.map(b => b.id)))}>
+              {allSelected ? 'Keine auswählen' : 'Alle auswählen'}
+            </button>
+          </div>
           <div className="select-actions">
             {SHELVES.filter(([k]) => k !== activeTab).map(([k, label]) => (
               <button key={k} className="btn" disabled={!selected.size}

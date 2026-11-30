@@ -1,7 +1,11 @@
 // Einstellungen (Theme, Schrift, Wiedergabe …) – gespeichert im Browser (localStorage).
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { isUnlocked, onPrivateChange } from '../services/privateMode.js'
 
 const KEY = 'lese-app:settings'
+// Im privaten Regal eigenes Aussehen (hell/dunkel, Farbschema) – getrennt gespeichert
+const ALT_KEY = 'lese-app:look-alt'
+const LOOK_KEYS = ['appearance', 'lightScheme', 'darkScheme']
 
 export const DEFAULTS = {
   appearance: 'auto',    // 'auto' (wie das Gerät) | 'light' | 'dark'
@@ -77,15 +81,30 @@ function load() {
 }
 
 let current = load()
+let alt = (() => { try { return JSON.parse(localStorage.getItem(ALT_KEY)) || {} } catch { return {} } })()
+let merged = current
 const listeners = new Set()
+const recompute = () => { merged = isUnlocked() ? { ...current, ...alt } : current }
+recompute()
+onPrivateChange(() => { const before = merged; recompute(); if (merged !== before) listeners.forEach(l => l()) })
 
 export function getSettings() {
-  return current
+  return merged
 }
 
 export function updateSettings(changes) {
+  if (isUnlocked()) {
+    // Aussehen im privaten Regal nur dort ändern
+    const look = Object.fromEntries(Object.entries(changes).filter(([k]) => LOOK_KEYS.includes(k)))
+    if (Object.keys(look).length) {
+      alt = { ...alt, ...look }
+      try { localStorage.setItem(ALT_KEY, JSON.stringify(alt)) } catch { /* egal */ }
+      changes = Object.fromEntries(Object.entries(changes).filter(([k]) => !LOOK_KEYS.includes(k)))
+    }
+  }
   current = { ...current, ...changes }
   try { localStorage.setItem(KEY, JSON.stringify(current)) } catch { /* privat-Modus */ }
+  recompute()
   listeners.forEach(l => l())
 }
 

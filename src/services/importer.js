@@ -83,6 +83,8 @@ export async function importFile(file) {
     fileStored: true,
     addedAt: Date.now(),
     lastOpenedAt: 0,
+    shelf: 'want',          // neue Bücher kommen immer zu „Will ich lesen“
+    shelfAt: Date.now(),
   }
   await addBook(book, blob, cover)
   requestPersistentStorage()

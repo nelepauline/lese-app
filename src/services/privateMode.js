@@ -13,6 +13,7 @@ const setState = patch => { state = { ...state, ...patch }; listeners.forEach(l 
 const subscribe = cb => { listeners.add(cb); return () => listeners.delete(cb) }
 export const usePrivate = () => useSyncExternalStore(subscribe, () => state)
 export const isUnlocked = () => state.unlocked
+export const onPrivateChange = subscribe
 
 async function digest(salt, pin) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}:${pin}`))
