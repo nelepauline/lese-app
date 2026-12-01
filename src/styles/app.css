@@ -1136,3 +1136,12 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .order-picker button.order-2 { box-shadow: none; border-style: dashed; }
 .order-picker button.order-2 .order-num { background: color-mix(in srgb, var(--accent) 55%, var(--bg)); }
 .order-hint { margin: 2px 0 0; }
+
+/* Raster: "…" oben rechts im Cover statt unter dem Cover (spart Platz) */
+.book-card { position: relative; }
+.card-more { z-index: 2; }
+.layout-grid .meta-more { display: none; }
+.layout-list .card-more { display: none; }
+.layout-grid .book-meta:not(:has(> :not(.meta-more))) { display: none; }   /* leere Zeile ausblenden */
+.size-small .card-more { top: 4px; right: 4px; }
+.layout-grid.no-progress .book-meta:not(:has(.cloud-size)) { display: none; }

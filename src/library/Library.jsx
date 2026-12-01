@@ -484,8 +484,6 @@ export default function Library() {
           {missing ? (
             <>
               <span className="book-percent cloud-size">{p ? `${percent(f)} · ` : ''}{book.archived ? 'archiviert' : book.remoteOnly ? 'nicht hier' : book.listOnly ? 'nicht geladen' : 'Datei fehlt'}</span>
-              <button className="icon-btn small" onClick={() => open(book)}
-                aria-label="Datei auswählen" title="Datei auswählen"><Icon name="plus" size={16} /></button>
             </>
           ) : inCloud ? (
             <>
@@ -499,9 +497,14 @@ export default function Library() {
               <span className="book-percent">{p ? percent(f) : 'Neu'}</span>
             </>
           )}
-          <button className="icon-btn small" onClick={() => setEditing(book)}
+          {/* in der Listen-Ansicht hier, im Raster oben rechts im Cover */}
+          <button className="icon-btn small meta-more" onClick={() => setEditing(book)}
             aria-label={`„${book.title}“ bearbeiten`} title="Bearbeiten"><Icon name="more" size={16} /></button>
         </div>
+        {!selecting && (
+          <button className="shelf-more card-more" onClick={() => setEditing(book)}
+            aria-label={`„${book.title}“ bearbeiten`} title="Bearbeiten"><Icon name="more" size={14} /></button>
+        )}
       </li>
     )
   }
