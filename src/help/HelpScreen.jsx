@@ -1,0 +1,130 @@
+// Hilfe: alle Funktionen kurz erklärt.
+// WICHTIG: Bei jeder neuen oder geänderten Funktion hier mit aktualisieren!
+// (Das private Regal wird bewusst nicht erklärt – es ist absichtlich versteckt.)
+import { useState } from 'react'
+import Icon from '../components/Icon.jsx'
+import { navigate } from '../lib/router.js'
+
+// Jeder Abschnitt: Titel, Emoji und Einträge [Was, Wie]
+const SECTIONS = [
+  {
+    title: 'Bücher hinzufügen', icon: '➕', items: [
+      ['Bücher & Hörbücher', '„Hinzufügen“ → „Bücher & Hörbücher“ und EPUB- oder M4B-Dateien auswählen (auch mehrere). Sie werden auf diesem Gerät gespeichert und landen bei „Will ich lesen“.'],
+      ['Nur ins Regal stellen', '„Hinzufügen“ → „Nur ins Regal stellen“: Titel, Cover, Länge und Kapitel werden übernommen, die Datei aber nicht gespeichert (spart Speicher). Das Buch zeigt „Nicht geladen“.'],
+      ['Datei später laden', 'Bei „Nicht geladen“ oder „Datei fehlt“ einfach aufs Cover tippen und dieselbe Datei wählen – Position, Markierungen und Statistik bleiben.'],
+      ['Tipp', 'Viele Hörbücher am besten am Mac einsortieren – am iPhone kopiert iOS jede Datei erst komplett, das dauert.'],
+      ['Deine Originale', 'Die App speichert eine eigene Kopie. Löschen in der App löscht nie deine Originaldatei.'],
+    ],
+  },
+  {
+    title: 'Bibliothek & Regale', icon: '📚', items: [
+      ['Regale', '„Lese ich“, „Will ich lesen“ und „Archiv“ (erscheint, sobald etwas darin ist).'],
+      ['Mehrere Bücher auswählen', 'Ein Buch lange drücken (am Mac: Rechtsklick oder ⌘-Klick), dann weitere antippen. „Alle auswählen“ wählt den ganzen Reiter.'],
+      ['Verschieben', 'In der Auswahl unten „→ Will ich lesen“, „→ Archiv“ usw. – oder beim Buch „…“ → Regal.'],
+      ['Archivieren', 'Für gelesene Bücher: kommt ins Archiv, die Datei wird gelöscht (Speicher frei). Cover, Markierungen, Notizen und Statistik bleiben.'],
+      ['Speicher freigeben', 'Auswahl → „Speicher freigeben“ (oder „…“ → „Speicher freigeben“): Datei löschen, das Buch bleibt in seinem Regal als „Nicht geladen“.'],
+      ['Bearbeiten „…“', 'Oben rechts am Cover (Liste: in der Zeile): Titel, Autor/in, Serie & Band, Cover, Buchpaar, Hardcover-Verknüpfung, Regal, Löschen.'],
+      ['Zeichen am Cover', 'Oben links: 🎧 Hörbuch, 📖🎧 E-Book + Hörbuch (Buchpaar). Unten: „Nicht geladen“, „Auf Mac“ (liegt auf einem anderen Gerät) oder „Datei fehlt“.'],
+      ['Buchpaar', 'E-Book und Hörbuch desselben Buchs verbinden („…“ → Buchpaar). Sie erscheinen als ein Cover und du kannst kapitelgenau zwischen Lesen und Hören wechseln.'],
+    ],
+  },
+  {
+    title: 'Ansicht & Sortieren', icon: '🎨', items: [
+      ['Ansicht', 'Knopf neben den Reitern: Raster, Regal oder Liste, Cover-Größe, was unter dem Cover steht, Lesefortschritt, Holz, Pflanzen. Jeder Reiter merkt sich seine eigene Ansicht – auf allen Geräten.'],
+      ['Sortieren in zwei Stufen', 'Nacheinander antippen: zuerst = ①, danach = ② (zählt bei Gleichstand). Nochmal antippen entfernt.'],
+      ['Gruppieren', 'Nach Serie oder Autor/in. „Gruppen sortieren“ z. B. ① Lese gerade, ② A–Z: Serien, in denen du gerade liest, stehen oben (auch wenn das Buch in einem anderen Regal ist). „Einzelbände“ immer unten.'],
+      ['Pflanze', 'Im Regal steht eine Pflanze – antippen tauscht sie aus. Bei jedem App-Start steht sie woanders.'],
+      ['Farben', 'Hell/Dunkel/Automatisch und pastellige Farbschemata für beides.'],
+      ['Lichterkette', 'Im Dezember oben in der Bibliothek – in der Ansicht abschaltbar.'],
+    ],
+  },
+  {
+    title: 'Lesen', icon: '📖', items: [
+      ['Blättern', 'Am linken/rechten Rand tippen oder wischen. Mitte antippen blendet die Leisten ein und aus.'],
+      ['Lesezeichen', 'Doppelt tippen setzt ein Lesezeichen (oder das Lesezeichen-Symbol oben rechts).'],
+      ['Markieren', 'Text markieren und loslassen → Kategorie antippen. Danach eine Reaktion (Emoji) vergeben oder eine Notiz schreiben.'],
+      ['Linien-Lesezeichen', 'Text markieren → „🔖 Lesezeichen“: setzt ein Lesezeichen genau an diese Zeile.'],
+      ['Nachschlagen', 'Text markieren → „🔎 Nachschlagen“: Übersetzung, Wikipedia, Google-Suche – und „Zu Vokabeln hinzufügen“.'],
+      ['Notizbuch', 'Symbol oben: alle Markierungen (nach Namen gruppiert), Lesezeichen und eigene Bilder wie Karten. „Alle Stellen suchen“ findet jede Erwähnung im Buch.'],
+      ['Bilder zum Buch', 'Notizbuch → „Bilder“: Karten, Stammbäume usw. hinzufügen und beim Lesen mit Zoom ansehen.'],
+      ['Suche', 'Lupe oben: im ganzen Buch suchen.'],
+      ['Zurück nach Links', 'Nach einem Sprung (Inhalt, Suche, Link) bringt dich „Zurück“ wieder an die alte Stelle.'],
+      ['Restzeit', 'Unten: wie lange noch im Kapitel und im ganzen Buch – nach deinem eigenen Lesetempo.'],
+      ['Darstellung „Aa“', 'Schrift, Größe, Zeilenabstand, Ränder, Seitenfarbe (auch „Passend“ zum Farbschema), Blättern oder Scrollen, Lese-Linie beim Scrollen.'],
+      ['Hintergrund-Geräusch', '„Aa“ → ganz unten: Regen, Kamin, Meer oder Rauschen, leise bis laut. Läuft nur, solange das Buch offen ist.'],
+      ['Zum Hörbuch wechseln', 'Beim Buchpaar: Kopfhörer-Symbol oben – das Hörbuch startet an derselben Stelle.'],
+    ],
+  },
+  {
+    title: 'Hören', icon: '🎧', items: [
+      ['Bedienung', '30 Sekunden vor/zurück, Kapitel, Geschwindigkeit. Läuft auch bei gesperrtem Bildschirm (Steuerung im Sperrbildschirm).'],
+      ['Sleep-Timer', 'Mond-Knopf: 5–90 Minuten oder „Ende des Kapitels“.'],
+      ['Markieren', '„Markieren“ merkt die aktuelle Stelle (etwas zurück, damit der Moment nicht verpasst ist) – mit Kategorie und Notiz.'],
+      ['Auto-Modus', 'Auto-Symbol: riesige Knöpfe für unterwegs.'],
+      ['Zum E-Book wechseln', 'Beim Buchpaar: „Im E-Book weiterlesen“ springt ins passende Kapitel.'],
+    ],
+  },
+  {
+    title: 'Vokabeln', icon: '🌱', items: [
+      ['Sammeln', 'Beim Lesen ein Wort markieren → „🔎 Nachschlagen“ → „Zu Vokabeln hinzufügen“. Gespeichert werden Übersetzung und der Satz aus dem Buch.'],
+      ['Üben', 'Übersicht (Flamme) → „Vokabeln“ → „Üben“: Karte antippen zum Aufdecken, dann „Gewusst“ oder „Nochmal“.'],
+      ['Karteikasten', '„Gewusst“ schiebt die Karte ein Fach weiter (wieder dran nach 1, 3, 7, 16, 35 Tagen), „Nochmal“ zurück an den Anfang. Die Punkte zeigen, wie gut du sie kannst.'],
+      ['Übersetzung ändern', 'In der Vokabel-Liste auf die Übersetzung tippen.'],
+    ],
+  },
+  {
+    title: 'Statistik', icon: '📊', items: [
+      ['Übersicht', 'Flammen-Knopf in der Bibliothek: Streak, Tagesziel, letzte 7 Tage, Monat mit Covern, Wann gelesen, Kalender, Zahlen, Bücher, Beendet pro Jahr.'],
+      ['Tagesziel', 'In den Einstellungen änderbar. Ein Tag zählt für den Streak, wenn du so lange gelesen oder gehört hast. Bücher unter dem Ziel erscheinen nicht in der Statistik.'],
+      ['Lesetempo', 'Wird beim Umblättern gemessen (Seiten pro Stunde) – steht bei „Zahlen“.'],
+      ['Alle Geräte', 'Die Lesezeit aller Geräte wird zusammengezählt.'],
+    ],
+  },
+  {
+    title: 'Geräte, Hardcover & Sicherung', icon: '🔄', items: [
+      ['Geräte abgleichen', 'Einstellungen → mit GitHub verbinden. Abgeglichen werden Position, Lesezeichen, Markierungen, Bilder, Cover, Regale, Ansicht, Vokabeln, Statistik. Bücher anderer Geräte erscheinen ausgegraut („Auf Mac“).'],
+      ['Wann wird abgeglichen?', 'Beim Öffnen der App, beim Verlassen eines Buchs oder der App – und beim Lesen alle paar Minuten.'],
+      ['Hardcover', 'Einstellungen → Hardcover verbinden, beim Buch „…“ verknüpfen. Fortschritt wird beim Verlassen des Buchs (bzw. Pause im Hörbuch) gesendet, beim Lesen alle 10 Min. Zitate und Momente nur für Follower.'],
+      ['Datensicherung', 'Einstellungen → „Sicherung erstellen“ (ohne Buchdateien, auf Wunsch mit Anmeldungen) und „Wiederherstellen“.'],
+      ['Speicherplatz', 'Einstellungen zeigt, wie viel Platz Hörbücher, E-Books und Cover belegen.'],
+    ],
+  },
+  {
+    title: 'Updates', icon: '✨', items: [
+      ['Neue Version', 'Nach einem Update die App ganz schließen (am iPhone nach oben wegwischen) und neu öffnen – falls nötig zweimal.'],
+    ],
+  },
+]
+
+export default function HelpScreen() {
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const sections = SECTIONS.map(s => ({
+    ...s,
+    items: q ? s.items.filter(([a, b]) => `${a} ${b} ${s.title}`.toLowerCase().includes(q)) : s.items,
+  })).filter(s => s.items.length)
+
+  return (
+    <div className="stats help-page">
+      <header className="stats-header">
+        <button className="icon-btn" onClick={() => history.length > 1 ? history.back() : navigate('/settings')} aria-label="Zurück"><Icon name="back" /></button>
+        <h1>Hilfe</h1>
+      </header>
+
+      <input className="input help-search" type="search" placeholder="Suchen, z. B. Lesezeichen" value={query}
+        onChange={e => setQuery(e.target.value)} aria-label="Hilfe durchsuchen" />
+
+      {sections.map(s => (
+        <details key={s.title} className="stats-card help-section" open={!!q}>
+          <summary><span className="help-icon">{s.icon}</span>{s.title}</summary>
+          <dl>
+            {s.items.map(([a, b]) => (
+              <div key={a} className="help-item"><dt>{a}</dt><dd>{b}</dd></div>
+            ))}
+          </dl>
+        </details>
+      ))}
+      {!sections.length && <p className="muted">Nichts gefunden.</p>}
+    </div>
+  )
+}

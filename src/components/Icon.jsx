@@ -31,6 +31,7 @@ const PATHS = {
   downloadOff: <><path d="M12 4v11M7 10.5l5 5 5-5" /><path d="M5 20h14" /><path d="M4 4l16 16" /></>,
   trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
   headphones: <><path d="M4 16v-4a8 8 0 0 1 16 0v4" /><rect x="3" y="15" width="4" height="6" rx="1.5" /><rect x="17" y="15" width="4" height="6" rx="1.5" /></>,
+  help: <><circle cx="12" cy="12" r="9" /><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.8" /><circle cx="12" cy="17" r=".7" fill="currentColor" /></>,
   book: <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" />,
 }
 

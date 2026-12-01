@@ -1145,3 +1145,15 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .layout-grid .book-meta:not(:has(> :not(.meta-more))) { display: none; }   /* leere Zeile ausblenden */
 .size-small .card-more { top: 4px; right: 4px; }
 .layout-grid.no-progress .book-meta:not(:has(.cloud-size)) { display: none; }
+
+/* Hilfe */
+.help-btn { margin-left: auto; }
+.help-search { width: 100%; margin: 0 0 12px; }
+.help-section summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; }
+.help-section summary::-webkit-details-marker { display: none; }
+.help-section summary::after { content: '›'; margin-left: auto; color: var(--muted); font-size: 20px; transition: transform .15s; }
+.help-section[open] summary::after { transform: rotate(90deg); }
+.help-icon { font-size: 18px; }
+.help-section dl { margin: 12px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.help-item dt { font-weight: 600; font-size: 14px; }
+.help-item dd { margin: 2px 0 0; font-size: 14px; color: var(--muted); line-height: 1.45; }

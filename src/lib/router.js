@@ -5,6 +5,7 @@
 //   #/stats         → Übersicht (Lesezeit, Streak)
 //   #/settings      → Einstellungen
 //   #/vocab         → Vokabeln
+//   #/help          → Hilfe
 import { useEffect, useState } from 'react'
 
 function parse() {

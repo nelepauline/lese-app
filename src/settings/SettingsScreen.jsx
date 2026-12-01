@@ -19,6 +19,7 @@ export default function SettingsScreen() {
       <header className="stats-header">
         <button className="icon-btn" onClick={() => navigate('/')} aria-label="Zur Bibliothek"><Icon name="back" /></button>
         <h1>Einstellungen</h1>
+        <button className="icon-btn help-btn" onClick={() => navigate('/help')} aria-label="Hilfe" title="Hilfe: alle Funktionen erklärt"><Icon name="help" /></button>
       </header>
 
       <section className="stats-card">
