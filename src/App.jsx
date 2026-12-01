@@ -28,6 +28,11 @@ export default function App() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', scheme.bg)
   }, [scheme])
 
+  // Neue Seite (außer Bibliothek) immer oben beginnen – gescrollt wird im Rahmen #root
+  useEffect(() => {
+    if (route.view !== 'library') document.getElementById('root')?.scrollTo(0, 0)
+  }, [route.view])
+
   return (
     <AudioProvider>
       {/* Deckt den Bereich unter der Statusleiste ab – sonst verschwimmt dort

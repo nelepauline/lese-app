@@ -18,7 +18,13 @@
 
 /* ===== Basis ===== */
 *, *::before, *::after { box-sizing: border-box; }
-html, body, #root { height: 100%; }
+html, body { height: 100%; overflow: hidden; }
+/* Die Seite selbst scrollt nie – nur dieser Rahmen. Sonst lässt iOS/iPadOS den
+   Bereich unter der Statusleiste beim Scrollen verschwimmen (unscharfe Bänder oben). */
+#root {
+  position: fixed; inset: 0; overflow-x: hidden; overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
 body {
   margin: 0;
   background: var(--bg);
@@ -1157,3 +1163,4 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .help-section dl { margin: 12px 0 0; display: flex; flex-direction: column; gap: 10px; }
 .help-item dt { font-weight: 600; font-size: 14px; }
 .help-item dd { margin: 2px 0 0; font-size: 14px; color: var(--muted); line-height: 1.45; }
+.hl-panel-actions .btn[aria-label="Abbrechen"]:nth-child(odd) { grid-column: 1 / -1; }

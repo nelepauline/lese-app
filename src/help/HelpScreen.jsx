@@ -44,6 +44,7 @@ const SECTIONS = [
       ['Lesezeichen', 'Doppelt tippen setzt ein Lesezeichen (oder das Lesezeichen-Symbol oben rechts).'],
       ['Markieren', 'Text markieren und loslassen → Kategorie antippen. Danach eine Reaktion (Emoji) vergeben oder eine Notiz schreiben.'],
       ['Linien-Lesezeichen', 'Text markieren → „🔖 Lesezeichen“: setzt ein Lesezeichen genau an diese Zeile.'],
+      ['Kopieren', 'Text markieren → „📋 Kopieren“. (Das Menü von iPhone/iPad erscheint im Buch nicht – alles läuft über die eigene Leiste.)'],
       ['Nachschlagen', 'Text markieren → „🔎 Nachschlagen“: Übersetzung, Wikipedia, Google-Suche – und „Zu Vokabeln hinzufügen“.'],
       ['Notizbuch', 'Symbol oben: alle Markierungen (nach Namen gruppiert), Lesezeichen und eigene Bilder wie Karten. „Alle Stellen suchen“ findet jede Erwähnung im Buch.'],
       ['Bilder zum Buch', 'Notizbuch → „Bilder“: Karten, Stammbäume usw. hinzufügen und beim Lesen mit Zoom ansehen.'],

@@ -16,7 +16,10 @@ html {
   color: ${t.fg} !important;
   font-size: ${settings.fontSize}% !important;
   -webkit-text-size-adjust: none;
+  /* kein iOS/iPadOS-Menü (Kopieren, Nachschlagen …) beim Markieren – die App zeigt ihr eigenes */
+  -webkit-touch-callout: none;
 }
+body, body * { -webkit-touch-callout: none; }
 body { background: transparent !important; color: inherit !important; }
 body :is(p, div, span, li, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, td, th, em, i, b, strong, small, cite, figcaption) {
   color: inherit !important;

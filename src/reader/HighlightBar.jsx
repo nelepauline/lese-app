@@ -5,8 +5,19 @@ import { useState } from 'react'
 import { colorOf, REACTIONS } from '../services/highlights.js'
 
 // Großes Feld von unten: große Farbflächen je Kategorie, dazu Lesezeichen und Notiz
-export function SelectionBar({ categories, onPick, onNote, onBookmark, onCancel, onSpicy, onLookup }) {
+export function SelectionBar({ categories, onPick, onNote, onBookmark, onCancel, onSpicy, onLookup, text }) {
   const [levels, setLevels] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text) } catch {
+      // Rückfall für ältere Browser
+      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select()
+      try { document.execCommand('copy') } catch { /* egal */ }
+      ta.remove()
+    }
+    setCopied(true)
+    setTimeout(onCancel, 700)
+  }
   return (
     <div className="hl-panel" role="toolbar" aria-label="Markieren">
       <div className="hl-tiles">
@@ -31,6 +42,7 @@ export function SelectionBar({ categories, onPick, onNote, onBookmark, onCancel,
         <button className="btn" onClick={onBookmark}>🔖 Lesezeichen</button>
         <button className="btn" onClick={onNote}>Notiz</button>
         {onLookup && <button className="btn" onClick={onLookup}>🔎 Nachschlagen</button>}
+        {text && <button className="btn" onClick={copy}>{copied ? '✓ Kopiert' : '📋 Kopieren'}</button>}
         <button className="btn" onClick={onCancel} aria-label="Abbrechen">Abbrechen</button>
       </div>
     </div>

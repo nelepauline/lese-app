@@ -350,6 +350,8 @@ export default function Reader({ id }) {
     doc.addEventListener('wheel', onWheel, { passive: true })
     doc.addEventListener('touchstart', onTouchStart, { passive: true })
     doc.addEventListener('pointerdown', () => { tracker.current?.activity(); resumeAmbient() }, { passive: true })
+    // Rechtsklick-/Systemmenü im Buch unterdrücken (iPad mit Maus/Trackpad, Mac) – es gibt die eigene Leiste
+    doc.addEventListener('contextmenu', e => e.preventDefault())
     doc.addEventListener('touchend', onTouchEnd, { passive: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -651,7 +653,7 @@ export default function Reader({ id }) {
       )}
 
       {selection && !panel && !lookup && (
-        <SelectionBar categories={categories} onPick={pickCategory} onNote={noteFromSelection} onBookmark={() => setLineBookmark()}
+        <SelectionBar text={selection.text} categories={categories} onPick={pickCategory} onNote={noteFromSelection} onBookmark={() => setLineBookmark()}
           onLookup={() => setLookup({
             text: selection.text,
             lang: selection.doc.documentElement.lang || [].concat(viewRef.current?.book?.metadata?.language ?? [])[0],
