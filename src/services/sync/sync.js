@@ -23,6 +23,7 @@ import {
 } from '../../db/db.js'
 import { getCategoryData, applyRemoteCategories } from '../highlights.js'
 import { mergeRemoteVocab } from '../vocab.js'
+import { viewsForSync, applyRemoteViews } from '../views.js'
 import { localStatsForSync, goalForSync, applyRemoteStats, setStatsSyncHook } from '../stats.js'
 import { registerSyncTarget } from '../progress.js'
 import { bookKey } from './fingerprint.js'
@@ -173,6 +174,13 @@ async function merge(remote, tombs) {
   const cats = getCategoryData()
   if (cats.updatedAt > (remote.categories?.updatedAt ?? 0)) { remote.categories = cats; changed = true }
   else if (applyRemoteCategories(remote.categories)) localChanged = true
+
+  // Ansicht der Bibliothek (je Reiter): die neuere gewinnt
+  {
+    const lv = viewsForSync()
+    if (lv.at > (remote.views?.at ?? 0)) { remote.views = lv; changed = true }
+    else if (applyRemoteViews(remote.views)) localChanged = true
+  }
 
   // Vokabeln: je Vokabel gewinnt die neuere Änderung
   {

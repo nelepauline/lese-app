@@ -15,6 +15,7 @@ import PinDialog from '../components/PinDialog.jsx'
 import { usePrivate, visibleInMode, lock } from '../services/privateMode.js'
 import Lights, { isLightsSeason } from './Lights.jsx'
 import { useSettings } from '../settings/settings.js'
+import { useViewsVersion, viewsChanged } from '../services/views.js'
 import ViewPanel from './ViewPanel.jsx'
 import Plant, { seeded } from './Plant.jsx'
 
@@ -150,12 +151,18 @@ export default function Library() {
   const settings = useSettings()
   const rootRef = useRef()
 
-  const changeView = changes => setViewsByMode(all => {
-    const vs = all[mode]
-    const next = { ...vs, [viewKey]: { ...(vs[viewKey] ?? vs.reading), ...changes } }
-    try { localStorage.setItem(mode === 'alt' ? ALT_VIEW_KEY : VIEW_KEY, JSON.stringify(next)) } catch { /* egal */ }
-    return { ...all, [mode]: next }
-  })
+  const changeView = changes => {
+    setViewsByMode(all => {
+      const vs = all[mode]
+      const next = { ...vs, [viewKey]: { ...(vs[viewKey] ?? vs.reading), ...changes } }
+      try { localStorage.setItem(mode === 'alt' ? ALT_VIEW_KEY : VIEW_KEY, JSON.stringify(next)) } catch { /* egal */ }
+      return { ...all, [mode]: next }
+    })
+    viewsChanged()   // auf den anderen Geräten übernehmen
+  }
+  // Ansicht von einem anderen Gerät übernommen → neu laden
+  const viewsVersion = useViewsVersion()
+  useEffect(() => { if (viewsVersion) setViewsByMode({ normal: loadViews(), alt: loadViews(ALT_VIEW_KEY) }) }, [viewsVersion])
 
   // Breite der Bibliothek messen (für Regal-Reihen und Cover-Größe)
   useLayoutEffect(() => {
