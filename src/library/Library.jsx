@@ -74,7 +74,8 @@ function normalizeView(raw) {
   v.wood ??= 'scheme'
   v.plants ??= true
   v.format ??= 'all'
-  v.groupSort ??= 'name'      // Reihenfolge der Gruppen: 'name' | 'recent' | 'count'
+  v.groupSort ??= 'name'      // Reihenfolge der Gruppen: 'name' | 'recent' | 'count' | 'reading'
+  v.groupSort2 ??= 'none'     // zweite Stufe für die Gruppen
   v.sort2 ??= 'none'          // zweite Sortierung ("dann nach …")
   return v
 }
@@ -90,7 +91,7 @@ function loadViews(key = VIEW_KEY) {
 }
 
 export const GROUPS = [['none', 'Keine'], ['author', 'Autor/in'], ['series', 'Serie']]
-export const GROUP_SORTS = [['name', 'A–Z'], ['recent', 'Zuletzt gelesen'], ['count', 'Anzahl']]
+export const GROUP_SORTS = [['reading', 'Lese gerade'], ['recent', 'Zuletzt gelesen'], ['name', 'A–Z'], ['count', 'Anzahl']]
 
 // Hinweis auf dem Cover, wenn die Datei nicht auf diesem Gerät ist
 const missingLabel = b => b.archived ? 'Archiv'
@@ -155,8 +156,6 @@ export default function Library() {
     try { localStorage.setItem(mode === 'alt' ? ALT_VIEW_KEY : VIEW_KEY, JSON.stringify(next)) } catch { /* egal */ }
     return { ...all, [mode]: next }
   })
-  const setSort = s => changeView(s === view.sort2 ? { sort: s, sort2: 'none' } : { sort: s })
-  const setSort2 = s => changeView({ sort2: s })
 
   // Breite der Bibliothek messen (für Regal-Reihen und Cover-Größe)
   useLayoutEffect(() => {
@@ -395,7 +394,8 @@ export default function Library() {
   const fractionOf = b => Math.max(progress[b.id]?.fraction ?? 0, (b.partner && progress[b.partner.id]?.fraction) || 0)
   const isFinished = b => !!b.finishedAt || fractionOf(b) >= 0.98
   // "Lese gerade": angefangen, aber noch nicht beendet
-  const isReading = b => !isFinished(b) && fractionOf(b) > 0
+  // (ab 1 %, damit kurzes Reinschauen nicht als „lese gerade“ zählt)
+  const isReading = b => !isFinished(b) && fractionOf(b) > 0.01
   const recentRank = b => b.lastOpenedAt || (b.fileStored === false ? 0 : b.addedAt || 0)
   const SORT_FNS = {
     recent: (a, b) => recentRank(b) - recentRank(a),
@@ -424,13 +424,21 @@ export default function Library() {
       map.get(k).push(b)
     }
     const orderKey = view.groupBy === 'author' ? authorSortKey : x => x
-    // Wann wurde zuletzt in einem Buch der Gruppe gelesen? (geöffnet oder Fortschritt)
-    const lastRead = list => Math.max(0, ...list.flatMap(b => [b.lastOpenedAt || 0, progress[b.id]?.updatedAt || 0, (b.partner && progress[b.partner.id]?.updatedAt) || 0]))
-    const byGroup = {
+    // Für „Zuletzt gelesen“ und „Lese gerade“ zählen ALLE Bücher der Serie/Autor:in –
+    // auch die in anderen Regalen (z. B. das Buch, das du gerade liest, bei „Lese ich“)
+    const everyBook = new Map()
+    for (const b of books ?? []) { const k = keyOf(b); if (!everyBook.has(k)) everyBook.set(k, []); everyBook.get(k).push(b) }
+    const lastRead = k => Math.max(0, ...(everyBook.get(k) ?? []).flatMap(b => [b.lastOpenedAt || 0, progress[b.id]?.updatedAt || 0, (b.partner && progress[b.partner.id]?.updatedAt) || 0]))
+    const readingNow = k => (everyBook.get(k) ?? []).some(isReading)
+    const GROUP_FNS = {
       name: ([a], [b]) => byText(orderKey(a), orderKey(b)),
-      recent: ([a, la], [b, lb]) => lastRead(lb) - lastRead(la) || byText(orderKey(a), orderKey(b)),
-      count: ([a, la], [b, lb]) => lb.length - la.length || byText(orderKey(a), orderKey(b)),
-    }[view.groupSort] ?? ((x, y) => byText(x[0], y[0]))
+      recent: ([a], [b]) => lastRead(b) - lastRead(a),
+      count: ([, la], [, lb]) => lb.length - la.length,
+      reading: ([a], [b]) => readingNow(b) - readingNow(a),
+    }
+    const g1 = GROUP_FNS[view.groupSort] ?? GROUP_FNS.name
+    const g2 = (view.groupSort2 !== view.groupSort && GROUP_FNS[view.groupSort2]) || (() => 0)
+    const byGroup = (x, y) => g1(x, y) || g2(x, y) || GROUP_FNS.name(x, y)
     groups = [...map.entries()]
       .sort((x, y) => (!x[0]) - (!y[0]) || byGroup(x, y))   // Rest-Gruppe immer am Ende
       .map(([name, list]) => ({ name: name || (view.groupBy === 'series' ? 'Einzelbände' : 'Ohne Autor/in'), books: list }))
@@ -736,7 +744,7 @@ export default function Library() {
 
       {pinOpen && <PinDialog onClose={() => setPinOpen(false)} onDone={() => { setPinOpen(false); setTab('reading') }} />}
       {showCloud && <CloudPanel onClose={() => setShowCloud(false)} />}
-      {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} onSort={setSort} onSort2={setSort2} groups={GROUPS} groupSorts={GROUP_SORTS} woods={WOODS} formats={FILTERS} onClose={() => setShowView(false)} />}
+      {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} groups={GROUPS} groupSorts={GROUP_SORTS} woods={WOODS} formats={FILTERS} onClose={() => setShowView(false)} />}
       {editing && (
         <EditBook book={editing} allSeries={allSeries} allAuthors={allAuthors} cloudName={PROVIDER_NAME}
           onClose={() => setEditing(null)} onSaved={refresh}

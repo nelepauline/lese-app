@@ -1126,3 +1126,13 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .size-small .format-badge svg, .layout-list .format-badge svg { width: 11px; height: 11px; }
 .size-xs .format-badge { top: 3px; left: 3px; height: 16px; min-width: 16px; padding: 0 3px; gap: 1px; }
 .size-xs .format-badge svg { width: 9px; height: 9px; }
+
+/* Sortierung in Antipp-Reihenfolge (1., 2.) */
+.order-picker button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.order-num {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--accent); color: var(--accent-fg); font-size: 11px; font-weight: 700;
+}
+.order-picker button.order-2 { box-shadow: none; border-style: dashed; }
+.order-picker button.order-2 .order-num { background: color-mix(in srgb, var(--accent) 55%, var(--bg)); }
+.order-hint { margin: 2px 0 0; }

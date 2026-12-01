@@ -24,7 +24,7 @@ const APPEARANCES = [
   ['dark', 'Dunkel'],
 ]
 
-export default function ViewPanel({ view, onChange, sort, sorts, onSort, onSort2, groups, groupSorts, woods, formats, onClose }) {
+export default function ViewPanel({ view, onChange, sort, sorts, groups, groupSorts, woods, formats, onClose }) {
   const s = useSettings()
   const systemDark = useSystemDark()
   const darkNow = s.appearance === 'dark' || (s.appearance === 'auto' && systemDark)
@@ -108,27 +108,15 @@ export default function ViewPanel({ view, onChange, sort, sorts, onSort, onSort2
         {view.groupBy !== 'none' && (
           <>
             <label>Gruppen sortieren</label>
-            <div className="segmented">
-              {groupSorts.map(([key, label]) => (
-                <button key={key} className={view.groupSort === key ? 'active' : ''} onClick={() => onChange({ groupSort: key })}>{label}</button>
-              ))}
-            </div>
+            <OrderPicker options={groupSorts} first={view.groupSort} second={view.groupSort2}
+              onChange={(a, b) => onChange({ groupSort: a, groupSort2: b })} />
           </>
         )}
 
-        <label>{view.groupBy !== 'none' ? 'Bücher sortieren' : 'Sortieren'} – 1. nach</label>
-        <div className="sort-options">
-          {sorts.map(([key, label]) => (
-            <button key={key} className={sort === key ? 'active' : ''} onClick={() => onSort(key)}>{label}</button>
-          ))}
-        </div>
-
-        <label>2. dann nach</label>
-        <div className="sort-options">
-          {[['none', 'Nichts'], ...sorts.filter(([key]) => key !== sort)].map(([key, label]) => (
-            <button key={key} className={(view.sort2 ?? 'none') === key ? 'active' : ''} onClick={() => onSort2(key)}>{label}</button>
-          ))}
-        </div>
+        <label>{view.groupBy !== 'none' ? 'Bücher sortieren' : 'Sortieren'}</label>
+        <OrderPicker options={sorts} first={sort} second={view.sort2}
+          onChange={(a, b) => onChange({ sort: a, sort2: b })} />
+        <p className="muted small order-hint">Zweites Antippen = 2. Sortierung (bei Gleichstand). Nochmal antippen entfernt.</p>
 
         {isLightsSeason() && (
           <label className="check">
@@ -166,6 +154,29 @@ function SchemePicker({ keys, value, onPick, active }) {
               <i style={{ background: sc.accent }} /><i style={{ background: sc.surface2 }} /><i style={{ background: sc.shelfTop }} />
             </span>
             <span>{sc.label}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// Sortierung in Antipp-Reihenfolge: zuerst angetippt = 1., danach = 2.
+// Angetipptes nochmal antippen entfernt es (die 1. bleibt immer bestehen).
+function OrderPicker({ options, first, second, onChange }) {
+  const sec = second && second !== 'none' && second !== first ? second : null
+  const pick = key => {
+    if (key === first) { if (sec) onChange(sec, 'none'); return }
+    if (key === sec) { onChange(first, 'none'); return }
+    onChange(first, key)
+  }
+  return (
+    <div className="sort-options order-picker">
+      {options.map(([key, label]) => {
+        const n = key === first ? 1 : key === sec ? 2 : null
+        return (
+          <button key={key} className={n ? `active order-${n}` : ''} onClick={() => pick(key)} aria-pressed={!!n}>
+            {n && <span className="order-num">{n}</span>}{label}
           </button>
         )
       })}
