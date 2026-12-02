@@ -700,7 +700,10 @@ export default function Reader({ id }) {
 
       {settings.flow === 'scrolled' && settings.readingLine !== false && ready && (
         <div className="reading-line" aria-hidden="true"
-          style={{ height: `${Math.round(16 * (settings.fontSize / 100) * settings.lineHeight * 1.05)}px` }} />
+          style={{
+            height: `${Math.round(16 * (settings.fontSize / 100) * settings.lineHeight * 1.05)}px`,
+            top: `${100 - (settings.readingLineHeight ?? 75)}%`,
+          }} />
       )}
 
       <main className="reader-view" ref={containerRef}>

@@ -51,7 +51,7 @@ const SECTIONS = [
       ['Suche', 'Lupe oben: im ganzen Buch suchen.'],
       ['Zurück nach Links', 'Nach einem Sprung (Inhalt, Suche, Link) bringt dich „Zurück“ wieder an die alte Stelle.'],
       ['Restzeit', 'Unten: wie lange noch im Kapitel und im ganzen Buch – nach deinem eigenen Lesetempo.'],
-      ['Darstellung „Aa“', 'Schrift, Größe, Zeilenabstand, Ränder, Seitenfarbe (auch „Passend“ zum Farbschema), Blättern oder Scrollen, Lese-Linie beim Scrollen.'],
+      ['Darstellung „Aa“', 'Schrift, Größe, Zeilenabstand, Ränder, Seitenfarbe (auch „Passend“ zum Farbschema), Blättern oder Scrollen, Lese-Linie beim Scrollen (Höhe mit dem Regler einstellbar, z. B. 75 % = oberes Viertel).'],
       ['Hintergrund-Geräusch', '„Aa“ → ganz unten: Regen, Kamin, Meer oder Rauschen, leise bis laut. Läuft nur, solange das Buch offen ist.'],
       ['Zum Hörbuch wechseln', 'Beim Buchpaar: Kopfhörer-Symbol oben – das Hörbuch startet an derselben Stelle.'],
     ],

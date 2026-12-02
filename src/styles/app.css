@@ -293,6 +293,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
   font-variant-numeric: tabular-nums;
 }
 .reader-chapter { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reader-status > span:last-child { white-space: nowrap; flex-shrink: 0; }   /* Restzeit und % immer in einer Zeile */
 .bookmark-ribbon {
   position: absolute; z-index: 6;
   top: calc(env(safe-area-inset-top) + 50px);
@@ -1012,7 +1013,7 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .book-open, .book-open img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .book-open img { pointer-events: none; }
 
-/* Lese-Linie im Scroll-Modus: dezent grau hinterlegte Zeile in der Bildschirmmitte */
+/* Lese-Linie im Scroll-Modus: dezent grau hinterlegte Zeile (Höhe einstellbar unter „Aa“) */
 .reading-line {
   position: fixed; left: 0; right: 0; top: 50%; transform: translateY(-50%); z-index: 4;
   pointer-events: none;
@@ -1164,3 +1165,6 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .help-item dt { font-weight: 600; font-size: 14px; }
 .help-item dd { margin: 2px 0 0; font-size: 14px; color: var(--muted); line-height: 1.45; }
 .hl-panel-actions .btn[aria-label="Abbrechen"]:nth-child(odd) { grid-column: 1 / -1; }
+.line-height-setting { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
+.line-height-label { display: flex; justify-content: space-between; font-size: 14px; }
+.line-height-scale { display: flex; justify-content: space-between; }

@@ -64,8 +64,17 @@ export default function SettingsPanel({ onClose }) {
         {s.flow === 'scrolled' && (
           <label className="check">
             <input type="checkbox" checked={s.readingLine !== false} onChange={e => set({ readingLine: e.target.checked })} />
-            Lese-Linie in der Mitte (beim Scrollen)
+            Lese-Linie (beim Scrollen)
           </label>
+        )}
+        {s.flow === 'scrolled' && s.readingLine !== false && (
+          <div className="line-height-setting">
+            <div className="line-height-label"><span>Höhe der Lese-Linie</span><b>{s.readingLineHeight ?? 75} %</b></div>
+            <input type="range" className="slider" min="20" max="90" step="5" value={s.readingLineHeight ?? 75}
+              style={{ '--p': `${(((s.readingLineHeight ?? 75) - 20) / 70) * 100}%` }}
+              onChange={e => set({ readingLineHeight: Number(e.target.value) })} aria-label="Höhe der Lese-Linie" />
+            <div className="line-height-scale muted small"><span>weiter unten</span><span>weiter oben</span></div>
+          </div>
         )}
 
         <label>Ausrichtung</label>
