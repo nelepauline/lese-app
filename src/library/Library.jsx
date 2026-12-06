@@ -102,6 +102,7 @@ const missingLabel = b => b.archived ? 'Archiv'
 // Format oben links: Hörbuch 🎧 oder E-Book + Hörbuch (📖+🎧); reine E-Books ohne Zeichen
 function FormatBadge({ book }) {
   if (book.partner) return <span className="format-badge pair" title="E-Book + Hörbuch"><Icon name="book" size={13} /><Icon name="headphones" size={13} /></span>
+  if (book.hasMediaOverlay) return <span className="format-badge readaloud" title="Zum Mitlesen (Buch mit Ton)"><Icon name="book" size={13} /><Icon name="play" size={11} /></span>
   if (book.type === 'audiobook') return <span className="format-badge" title="Hörbuch"><Icon name="headphones" size={13} /></span>
   return null
 }

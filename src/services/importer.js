@@ -53,9 +53,9 @@ export const isMissingFile = b => b.fileStored === false && !b.remote
 // Datei an ein vorhandenes Buch ohne Datei hängen. Selbst bearbeitete
 // Angaben (Titel, Serie …) und das Cover bleiben erhalten.
 export async function attachFile(book, file, analyzed) {
-  const { type, blob, cover, syncKey } = analyzed ?? await analyzeFile(file)
+  const { type, meta, blob, cover, syncKey } = analyzed ?? await analyzeFile(file)
   const hasCover = !!(await getCover(book.id))
-  const updated = { ...book, type, fileName: file.name, size: file.size, syncKey: book.syncKey || syncKey, fileStored: true, source: 'local', archived: false, archivedAt: undefined, remoteOnly: false, remoteDevices: undefined, listOnly: false }
+  const updated = { ...book, type, fileName: file.name, size: file.size, syncKey: book.syncKey || syncKey, fileStored: true, source: 'local', archived: false, archivedAt: undefined, remoteOnly: false, remoteDevices: undefined, listOnly: false, hasMediaOverlay: !!meta?.hasMediaOverlay }
   await storeDownload(updated, blob, hasCover ? null : cover)
   requestPersistentStorage()
   return updated

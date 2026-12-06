@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getBook, getFile, updateBook, listBookmarks, addBookmark, deleteBookmark, newId } from '../db/db.js'
 import { saveProgress, getProgress } from '../services/progress.js'
-import { useSettings, useSystemDark, activeScheme, pageTheme, schemeVars, schemeFromPage, MARGINS } from '../settings/settings.js'
+import { updateSettings, useSettings, useSystemDark, activeScheme, pageTheme, schemeVars, schemeFromPage, MARGINS } from '../settings/settings.js'
 import { navigate } from '../lib/router.js'
 import { percent, duration } from '../lib/format.js'
 import { setAmbient, resumeAmbient, pauseAmbient, stopAmbient } from '../services/ambient.js'
@@ -17,6 +17,10 @@ import NotebookPanel from './NotebookPanel.jsx'
 import HighlightSheet from './HighlightSheet.jsx'
 import LookupSheet from './LookupSheet.jsx'
 import { SelectionBar, ReactBar } from './HighlightBar.jsx'
+import ReadaloudBar from './ReadaloudBar.jsx'
+import { createReadaloud, hasReadaloud } from './readaloud.js'
+import { useAudio } from '../player/AudioProvider.jsx'
+import * as mediaSession from '../player/mediaSession.js'
 import SyncOffer from '../components/SyncOffer.jsx'
 import { checkForNewerPosition, noteBookmarkDeleted, scheduleSync, useSyncState } from '../services/sync/sync.js'
 import { startTracking } from '../services/stats.js'
@@ -78,6 +82,17 @@ export default function Reader({ id }) {
   const leaveRef = useRef(null)
   const hc = useHardcover()
   const [hcLink, setHcLink] = useState(false)   // Auswahl-Fenster offen
+  // Vorlesen (EPUB mit eingebautem Ton, z. B. von Storyteller)
+  const globalAudio = useAudio()
+  const [hasAudio, setHasAudio] = useState(false)
+  const [raOpen, setRaOpen] = useState(false)       // Leiste sichtbar
+  const [raPlaying, setRaPlaying] = useState(false)
+  const raPlayingRef = useRef(false)
+  raPlayingRef.current = raPlaying
+  const [raSleep, setRaSleep] = useState(null)      // { kind: 'minutes', endsAt } | { kind: 'chapter' }
+  const raRef = useRef(null)                        // Player
+  const raElRef = useRef(null)                      // gerade markierter Satz
+  const visibleRef = useRef(null)                   // { index, range } – was gerade zu sehen ist
 
   // ---- Buch laden ----
   useEffect(() => {
@@ -183,8 +198,9 @@ export default function Reader({ id }) {
           excerpt: range?.toString().trim().replace(/\s+/g, ' ').slice(0, 140) ?? '',
         }
         setLoc(next)
-        // eigenes Lesetempo messen
-        if (document.visibilityState === 'visible') {
+        if (range && d.section?.current != null) visibleRef.current = { index: d.section.current, range }
+        // eigenes Lesetempo messen (nicht beim Vorlesen – da blättert der Ton)
+        if (document.visibilityState === 'visible' && !raPlayingRef.current) {
           paceRef.current ??= paceTracker(id)
           paceRef.current.step(next.fraction, (d.location?.total ?? 0) * CHARS_PER_PAGE)
         }
@@ -218,6 +234,7 @@ export default function Reader({ id }) {
       partnerOf(book).then(p => { if (alive) setPartner(p) })
       newerPartnerPosition(id).then(o => { if (alive && o) setPairOffer(o) }).catch(() => {})
       tracker.current = startTracking('read', book)
+      setHasAudio(hasReadaloud(view.book))
       setToc(view.book.toc ?? [])
       setReady(true)
 
@@ -246,6 +263,7 @@ export default function Reader({ id }) {
       paceRef.current = null
       leave()  // Buch verlassen → Position speichern und sofort an Hardcover
       scheduleSync(1500)
+      if (raRef.current) { raRef.current.destroy(); raRef.current = null; mediaSession.clearSession() }
       view?.close()
       view?.remove()
       viewRef.current = null
@@ -597,6 +615,114 @@ export default function Reader({ id }) {
     } catch (err) { console.warn(err) }
   }
 
+  // ---- Vorlesen ----
+  // Satz markieren und – falls er nicht zu sehen ist – dorthin blättern
+  async function showSentence(item) {
+    const view = viewRef.current
+    if (!view) return
+    tracker.current?.activity()
+    const resolved = view.resolveNavigation(item.text)
+    if (!resolved) return
+    const r = view.renderer
+    let content = r.getContents().find(c => c.index === resolved.index)
+    if (!content) {
+      await r.goTo(resolved)
+      content = r.getContents().find(c => c.index === resolved.index)
+    }
+    const el = content && resolved.anchor(content.doc)
+    if (!el?.classList) return
+    raElRef.current?.classList?.remove('lz-ra-active')
+    el.classList.add('lz-ra-active')
+    raElRef.current = el
+    if (!onScreen(el)) await r.scrollToAnchor(el)
+  }
+  function hideSentence() {
+    raElRef.current?.classList?.remove('lz-ra-active')
+    raElRef.current = null
+  }
+
+  function readaloud() {
+    if (raRef.current) return raRef.current
+    const view = viewRef.current
+    const ra = createReadaloud(view.book, {
+      onHighlight: item => { showSentence(item).catch(err => console.warn(err)) },
+      onUnhighlight: hideSentence,
+      onState: (playing, reason) => {
+        setRaPlaying(playing)
+        mediaSession.setPlaybackState(playing)
+        if (reason === 'sleep' || reason === 'end') setRaSleep(null)
+      },
+      onError: err => { console.error(err); alert(`Vorlesen geht gerade nicht: ${err.message || err}`) },
+    })
+    ra.setRate(settingsRef.current.readaloudRate ?? 1)
+    raRef.current = ra
+    return ra
+  }
+
+  // Ab hier vorlesen: erster Satz, der auf dem Bildschirm zu sehen ist
+  function startPoint() {
+    const vis = visibleRef.current
+    const view = viewRef.current
+    if (!vis) return { section: view?.lastLocation?.section?.current ?? 0 }
+    return {
+      section: vis.index,
+      pick: (list, k) => {
+        if (k !== vis.index) return 0
+        const doc = view.renderer.getContents().find(c => c.index === k)?.doc
+        if (!doc) return 0
+        for (let j = 0; j < list.length; j++) {
+          const el = doc.getElementById(list[j].text.split('#')[1] ?? '')
+          try { if (el && vis.range.comparePoint(el, 0) >= 0) return j } catch { return 0 }
+        }
+        return -1   // in diesem Kapitel kommt nichts mehr → nächstes Kapitel
+      },
+    }
+  }
+
+  function raToggle() {
+    const ra = readaloud()
+    if (ra.playing) { ra.pause(); return }
+    if (globalAudio?.playing) globalAudio.pause()   // Hörbuch im Hintergrund anhalten
+    setRaOpen(true)
+    // Markierter Satz noch zu sehen → dort weiter, sonst ab der aktuellen Seite
+    const el = raElRef.current
+    const resume = ra.current && el?.isConnected && onScreen(el)
+    ra.play(resume ? undefined : startPoint())
+    mediaSession.setMetadata({ title: meta?.title ?? '', artist: meta?.author ?? '', album: loc?.chapter ?? '' })
+    mediaSession.setHandlers({
+      play: () => raRef.current?.play(),
+      pause: () => raRef.current?.pause(),
+      previoustrack: () => raRef.current?.prev(),
+      nexttrack: () => raRef.current?.next(),
+      seekbackward: () => raRef.current?.prev(),
+      seekforward: () => raRef.current?.next(),
+    })
+  }
+  function raClose() {
+    raRef.current?.pause()
+    hideSentence()
+    setRaSleep(null)
+    raRef.current?.sleepAtChapterEnd(false)
+    setRaOpen(false)
+    mediaSession.clearSession()
+  }
+  function raRate(r) {
+    updateSettings({ readaloudRate: r })
+    raRef.current?.setRate(r)
+  }
+  function raSetSleep(s) {
+    setRaSleep(s)
+    raRef.current?.sleepAtChapterEnd(s?.kind === 'chapter')
+  }
+  // Geschwindigkeit übernehmen (auch wenn sie woanders geändert wurde)
+  useEffect(() => { raRef.current?.setRate(settings.readaloudRate ?? 1) }, [settings.readaloudRate])
+  // Sleep-Timer (Minuten)
+  useEffect(() => {
+    if (raSleep?.kind !== 'minutes') return
+    const t = setTimeout(() => { raRef.current?.pause(); setRaSleep(null) }, Math.max(0, raSleep.endsAt - Date.now()))
+    return () => clearTimeout(t)
+  }, [raSleep])
+
   // ---- Sprünge & Zurück ----
   function markJump() {
     jumping.current = true
@@ -630,6 +756,11 @@ export default function Reader({ id }) {
         {partner && (
           <button className="icon-btn" onClick={switchToAudio} aria-label="Im Hörbuch weiterhören" title={`Weiterhören: ${partner.title}`}>
             <Icon name="headphones" />
+          </button>
+        )}
+        {hasAudio && !raOpen && (
+          <button className="icon-btn" onClick={raToggle} aria-label="Vorlesen" title="Vorlesen mit Markierung">
+            <Icon name="play" />
           </button>
         )}
         <button className="icon-btn" onClick={() => setPanel('toc')} aria-label="Inhalt"><Icon name="list" /></button>
@@ -711,6 +842,12 @@ export default function Reader({ id }) {
         {error && <div className="reader-loading">Fehler: {error}</div>}
       </main>
 
+      {raOpen && (
+        <ReadaloudBar playing={raPlaying} rate={settings.readaloudRate ?? 1} sleep={raSleep}
+          onToggle={raToggle} onPrev={() => raRef.current?.prev()} onNext={() => raRef.current?.next()}
+          onRate={raRate} onSleep={raSetSleep} onClose={raClose} />
+      )}
+
       <footer className="reader-bar reader-bottom">
         {chrome && ready && (
           <input type="range" className="slider" min="0" max="1" step="0.001"
@@ -743,6 +880,19 @@ export default function Reader({ id }) {
       {lookup && <LookupSheet text={lookup.text} lang={lookup.lang} context={lookup.context} bookId={id} bookTitle={meta?.title ?? ''} onClose={() => setLookup(null)} />}
     </div>
   )
+}
+
+// Ist ein Element im Buch gerade ganz auf dem Bildschirm zu sehen?
+function onScreen(el) {
+  try {
+    const frame = el.ownerDocument.defaultView.frameElement
+    const f = frame.getBoundingClientRect()
+    const r = el.getBoundingClientRect()
+    const top = f.top + r.top, bottom = f.top + r.bottom, left = f.left + r.left
+    const view = frame.closest?.('.reader-view') ?? document.querySelector('.reader-view')
+    const v = view?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight, left: 0, right: innerWidth }
+    return top >= v.top && bottom <= v.bottom && left >= v.left && left < v.right
+  } catch { return false }
 }
 
 // ---- Lesezeichen-Linie zeichnen ----

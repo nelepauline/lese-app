@@ -20,6 +20,13 @@ html {
   -webkit-touch-callout: none;
 }
 body, body * { -webkit-touch-callout: none; }
+/* Vorlesen: der Satz, der gerade gesprochen wird */
+body .lz-ra-active {
+  background-color: ${t.dark ? 'rgba(255, 214, 120, .22)' : 'rgba(255, 205, 90, .38)'} !important;
+  border-radius: .25em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  transition: background-color .2s;
+}
 body { background: transparent !important; color: inherit !important; }
 body :is(p, div, span, li, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, td, th, em, i, b, strong, small, cite, figcaption) {
   color: inherit !important;
