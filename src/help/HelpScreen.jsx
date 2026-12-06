@@ -25,7 +25,7 @@ const SECTIONS = [
       ['Archivieren', 'Für gelesene Bücher: kommt ins Archiv, die Datei wird gelöscht (Speicher frei). Cover, Markierungen, Notizen und Statistik bleiben.'],
       ['Speicher freigeben', 'Auswahl → „Speicher freigeben“ (oder „…“ → „Speicher freigeben“): Datei löschen, das Buch bleibt in seinem Regal als „Nicht geladen“.'],
       ['Bearbeiten „…“', 'Oben rechts am Cover (Liste: in der Zeile): Titel, Autor/in, Serie & Band, Cover, Buchpaar, Hardcover-Verknüpfung, Regal, Löschen.'],
-      ['Zeichen am Cover', 'Oben links: 🎧 Hörbuch, 📖🎧 E-Book + Hörbuch (Buchpaar), 📖▶ Buch zum Mitlesen (mit eingebautem Ton). Unten: „Nicht geladen“, „Auf Mac“ (liegt auf einem anderen Gerät) oder „Datei fehlt“.'],
+      ['Zeichen am Cover', 'Oben links: 🎧 Hörbuch, 📖🎧 E-Book + Hörbuch (Buchpaar), Buch mit Schallwellen = Buch zum Mitlesen (Storyteller, mit eingebautem Ton). Blass und durchgestrichen = gibt es, ist aber auf diesem Gerät nicht geladen (z. B. beim Buchpaar nur das Hörbuch). Unten: „Nicht geladen“, „Auf Mac“ (liegt auf einem anderen Gerät) oder „Datei fehlt“.'],
       ['Buchpaar', 'E-Book und Hörbuch desselben Buchs verbinden („…“ → Buchpaar). Sie erscheinen als ein Cover und du kannst kapitelgenau zwischen Lesen und Hören wechseln.'],
     ],
   },
@@ -62,6 +62,7 @@ const SECTIONS = [
   {
     title: 'Hören', icon: '🎧', items: [
       ['Bedienung', '30 Sekunden vor/zurück, Kapitel, Geschwindigkeit. Läuft auch bei gesperrtem Bildschirm (Steuerung im Sperrbildschirm).'],
+      ['Pause mit AirPods', 'Bei ausgeschaltetem Bildschirm über AirPods oder Sperrbildschirm pausiert, bleibt die App 15 Minuten „wach“ – so geht Weiterspielen direkt über die AirPods. Danach (oder wenn du die App öffnest) ist es eine normale Pause.'],
       ['Sleep-Timer', 'Mond-Knopf: 5–90 Minuten oder „Ende des Kapitels“.'],
       ['Markieren', '„Markieren“ merkt die aktuelle Stelle (etwas zurück, damit der Moment nicht verpasst ist) – mit Kategorie und Notiz.'],
       ['Auto-Modus', 'Auto-Symbol: riesige Knöpfe für unterwegs.'],

@@ -1189,4 +1189,16 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 }
 .readaloud-small.active { color: var(--accent); font-weight: 600; }
 .readaloud-close { position: absolute; right: 6px; opacity: .6; }
-.format-badge.readaloud { gap: 1px; padding: 0 7px; }
+.format-badge.readaloud { padding: 0 5px; }
+.format-badge.readaloud svg { width: 15px; height: 15px; }
+.size-small .format-badge.readaloud svg, .layout-list .format-badge.readaloud svg { width: 13px; height: 13px; }
+.size-xs .format-badge.readaloud svg { width: 11px; height: 11px; }
+.fb-ico { display: inline-flex; position: relative; font-style: normal; }
+/* nicht geladen: blass und durchgestrichen */
+.fb-ico.off { opacity: .5; }
+.fb-ico.off::after {
+  content: ''; position: absolute; left: -2px; right: -2px; top: 50%;
+  height: 1.6px; margin-top: -.8px; border-radius: 1px;
+  background: #fff; transform: rotate(-45deg);
+  box-shadow: 0 0 0 .6px rgba(0,0,0,.55);
+}

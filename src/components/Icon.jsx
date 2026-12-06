@@ -32,6 +32,8 @@ const PATHS = {
   trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
   headphones: <><path d="M4 16v-4a8 8 0 0 1 16 0v4" /><rect x="3" y="15" width="4" height="6" rx="1.5" /><rect x="17" y="15" width="4" height="6" rx="1.5" /></>,
   help: <><circle cx="12" cy="12" r="9" /><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.8" /><circle cx="12" cy="17" r=".7" fill="currentColor" /></>,
+  // Buch mit Schallwellen: Buch zum Mitlesen (Storyteller / Readaloud)
+  readaloud: <><path d="M3 5.5A2 2 0 0 1 5 3.5h8v13H5a2 2 0 0 0-2 2zM3 18.5a2 2 0 0 0 2 2h8v-4" /><path d="M16.5 9.2a3.4 3.4 0 0 1 0 5.6" /><path d="M19 6.6a7 7 0 0 1 0 10.8" /></>,
   book: <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" />,
 }
 

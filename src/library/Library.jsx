@@ -99,11 +99,29 @@ const missingLabel = b => b.archived ? 'Archiv'
   : b.remoteOnly ? `Auf ${(b.remoteDevices ?? []).join(', ') || 'anderem Gerät'}`
   : b.listOnly ? 'Nicht geladen' : 'Datei fehlt'
 
-// Format oben links: Hörbuch 🎧 oder E-Book + Hörbuch (📖+🎧); reine E-Books ohne Zeichen
+// Format oben links: 🎧 Hörbuch, 📖🎧 E-Book + Hörbuch (Buchpaar), Buch mit Schallwellen =
+// Buch zum Mitlesen (Storyteller). Was nicht auf diesem Gerät geladen ist, ist blass und durchgestrichen.
+const isLoaded = b => !!b && b.fileStored !== false && !b.remote && !b.remoteOnly && !isMissingFile(b)
+const BadgeIcon = ({ name, on, size = 13 }) => <i className={`fb-ico ${on ? '' : 'off'}`}><Icon name={name} size={size} /></i>
+
 function FormatBadge({ book }) {
-  if (book.partner) return <span className="format-badge pair" title="E-Book + Hörbuch"><Icon name="book" size={13} /><Icon name="headphones" size={13} /></span>
-  if (book.hasMediaOverlay) return <span className="format-badge readaloud" title="Zum Mitlesen (Buch mit Ton)"><Icon name="book" size={13} /><Icon name="play" size={11} /></span>
-  if (book.type === 'audiobook') return <span className="format-badge" title="Hörbuch"><Icon name="headphones" size={13} /></span>
+  if (book.hasMediaOverlay) {
+    const on = isLoaded(book)
+    return <span className="format-badge readaloud" title={on ? 'Buch zum Mitlesen (mit eingebautem Ton) – geladen' : 'Buch zum Mitlesen (mit eingebautem Ton) – nicht geladen'}>
+      <BadgeIcon name="readaloud" on={on} size={15} />
+    </span>
+  }
+  if (book.partner) {
+    const e = isLoaded(book), a = isLoaded(book.partner)
+    const title = e && a ? 'E-Book + Hörbuch, beide geladen'
+      : e ? 'E-Book geladen · Hörbuch gibt es, ist aber nicht geladen'
+      : a ? 'Hörbuch geladen · E-Book gibt es, ist aber nicht geladen'
+      : 'E-Book + Hörbuch, beide nicht geladen'
+    return <span className="format-badge pair" title={title} aria-label={title}>
+      <BadgeIcon name="book" on={e} /><BadgeIcon name="headphones" on={a} />
+    </span>
+  }
+  if (book.type === 'audiobook') return <span className="format-badge" title="Hörbuch"><BadgeIcon name="headphones" on /></span>
   return null
 }
 
