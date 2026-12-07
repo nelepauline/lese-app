@@ -92,7 +92,6 @@ export default function Reader({ id }) {
   const [raSleep, setRaSleep] = useState(null)      // { kind: 'minutes', endsAt } | { kind: 'chapter' }
   const raRef = useRef(null)                        // Player
   const raElRef = useRef(null)                      // gerade markierter Satz
-  const visibleRef = useRef(null)                   // { index, range } – was gerade zu sehen ist
 
   // ---- Buch laden ----
   useEffect(() => {
@@ -198,7 +197,6 @@ export default function Reader({ id }) {
           excerpt: range?.toString().trim().replace(/\s+/g, ' ').slice(0, 140) ?? '',
         }
         setLoc(next)
-        if (range && d.section?.current != null) visibleRef.current = { index: d.section.current, range }
         // eigenes Lesetempo messen (nicht beim Vorlesen – da blättert der Ton)
         if (document.visibilityState === 'visible' && !raPlayingRef.current) {
           paceRef.current ??= paceTracker(id)
@@ -659,20 +657,25 @@ export default function Reader({ id }) {
     return ra
   }
 
-  // Ab hier vorlesen: erster Satz, der auf dem Bildschirm zu sehen ist
+  // Ab hier vorlesen: erster Satz, der gerade auf dem Bildschirm beginnt.
+  // Wird erst beim Antippen ermittelt (die Seite kann sich vorher noch neu aufgebaut haben).
   function startPoint() {
-    const vis = visibleRef.current
     const view = viewRef.current
-    if (!vis) return { section: view?.lastLocation?.section?.current ?? 0 }
+    const content = view?.renderer.getContents()[0]
+    if (!content) return { section: view?.lastLocation?.section?.current ?? 0 }
+    const { index, doc } = content
+    const range = view.lastLocation?.range
     return {
-      section: vis.index,
+      section: index,
       pick: (list, k) => {
-        if (k !== vis.index) return 0
-        const doc = view.renderer.getContents().find(c => c.index === k)?.doc
-        if (!doc) return 0
-        for (let j = 0; j < list.length; j++) {
-          const el = doc.getElementById(list[j].text.split('#')[1] ?? '')
-          try { if (el && vis.range.comparePoint(el, 0) >= 0) return j } catch { return 0 }
+        if (k !== index) return 0
+        const els = list.map(it => doc.getElementById(it.text.split('#')[1] ?? ''))
+        // 1. der erste Satz, dessen Anfang zu sehen ist
+        const j = els.findIndex(el => el && startsOnScreen(el))
+        if (j >= 0) return j
+        // 2. sonst: der erste Satz nach dem Seitenanfang
+        if (range) for (let i = 0; i < els.length; i++) {
+          try { if (els[i] && range.comparePoint(els[i], 0) >= 0) return i } catch { break }
         }
         return -1   // in diesem Kapitel kommt nichts mehr → nächstes Kapitel
       },
@@ -880,6 +883,18 @@ export default function Reader({ id }) {
       {lookup && <LookupSheet text={lookup.text} lang={lookup.lang} context={lookup.context} bookId={id} bookTitle={meta?.title ?? ''} onClose={() => setLookup(null)} />}
     </div>
   )
+}
+
+// Beginnt ein Element (seine erste Zeile) gerade auf dem Bildschirm?
+function startsOnScreen(el) {
+  try {
+    const frame = el.ownerDocument.defaultView.frameElement
+    const f = frame.getBoundingClientRect()
+    const r = [...el.getClientRects()].find(x => x.width > 0) ?? el.getBoundingClientRect()
+    const v = document.querySelector('.reader-view')?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight, left: 0, right: innerWidth }
+    const x = f.left + r.left, y = f.top + r.top
+    return x >= v.left - 1 && x < v.right && y >= v.top - 1 && y < v.bottom
+  } catch { return false }
 }
 
 // Ist ein Element im Buch gerade ganz auf dem Bildschirm zu sehen?

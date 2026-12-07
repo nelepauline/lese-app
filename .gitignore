@@ -3,3 +3,4 @@ dist/
 .DS_Store
 *.local
 testdaten/readaloud-test.epub
+testdaten/aligned/
