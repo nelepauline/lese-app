@@ -236,6 +236,56 @@ export function createReadaloud(book, { onHighlight, onUnhighlight, onState, onS
     if (k >= 0) await startSection(k, list => list.length - 1)
   }
 
+  // Sätze im aktuellen Kapitel, die in der gerade geladenen Tondatei liegen
+  const inFile = () => items.map((x, k) => [x, k]).filter(([x]) => x.src === currentSrc)
+
+  // Zeit im Kapitel (für die Hör-Ansicht): { pos, dur } in Sekunden
+  function chapterTime() {
+    const list = inFile()
+    if (!list.length) return { pos: 0, dur: 0 }
+    const begin = list[0][0].begin
+    const lastEnd = list.at(-1)[0].end
+    const end = Number.isFinite(lastEnd) ? lastEnd : (audio.duration || begin)
+    return { pos: Math.max(0, Math.min(end - begin, audio.currentTime - begin)), dur: Math.max(0, end - begin) }
+  }
+
+  // An eine Zeit im Kapitel springen (Sekunden ab Kapitelanfang)
+  async function seekChapter(pos) {
+    const list = inFile()
+    if (!list.length) return
+    const begin = list[0][0].begin
+    const t = begin + Math.max(0, pos)
+    const lastEnd = list.at(-1)[0].end
+    if (Number.isFinite(lastEnd) && t >= lastEnd) return finishSection()
+    // Satz finden, in dem diese Zeit liegt
+    let k = list[0][1]
+    for (const [x, idx] of list) if (x.begin <= t + 0.01) k = idx
+    if (k !== i) { unhighlight(); i = k; highlight() }
+    audio.currentTime = t
+  }
+
+  // 30 Sekunden vor/zurück
+  async function seekBy(d) {
+    if (!items.length) return
+    const { pos, dur } = chapterTime()
+    const target = pos + d
+    if (target < 0) {
+      // schon am Kapitelanfang → ans Ende des vorigen Kapitels
+      if (pos < 2) {
+        const k = prevSectionWithAudio(section - 1)
+        if (k >= 0) return startSection(k, list => list.length - 1)
+      }
+      return seekChapter(0)
+    }
+    if (dur && target >= dur) return finishSection()
+    return seekChapter(target)
+  }
+
+  // Kapitel abspielen (z. B. aus dem Inhaltsverzeichnis)
+  function playSection(index) {
+    return play({ section: index })
+  }
+
   function setRate(r) {
     rate = r
     audio.playbackRate = r
@@ -260,5 +310,6 @@ export function createReadaloud(book, { onHighlight, onUnhighlight, onState, onS
     get section() { return section },
     loadSection,
     sleepAtChapterEnd(on) { sleepAtChapterEnd = on },
+    chapterTime, seekChapter, seekBy, playSection,
   }
 }

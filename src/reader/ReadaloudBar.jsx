@@ -12,7 +12,39 @@ const clock = s => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-export default function ReadaloudBar({ playing, rate, sleep, onToggle, onPrev, onNext, onRate, onSleep, onClose }) {
+export function sleepLabelOf(sleep) {
+  return !sleep ? null : sleep.kind === 'chapter' ? 'Kapitelende' : clock((sleep.endsAt - Date.now()) / 1000)
+}
+
+export function RateSheet({ rate, onRate, onClose }) {
+  return (
+    <Sheet title="Geschwindigkeit" onClose={onClose}>
+      <div className="option-grid">
+        {READALOUD_RATES.map(r => (
+          <button key={r} className={rate === r ? 'active' : ''} onClick={() => { onRate(r); onClose() }}>
+            {r.toLocaleString('de-DE')}×
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  )
+}
+
+export function SleepSheet({ sleep, onSleep, onClose }) {
+  return (
+    <Sheet title="Sleep-Timer" onClose={onClose}>
+      <div className="option-grid">
+        {SLEEP_OPTIONS.map(m => (
+          <button key={m} onClick={() => { onSleep({ kind: 'minutes', endsAt: Date.now() + m * 60_000 }); onClose() }}>{m} Min.</button>
+        ))}
+        <button onClick={() => { onSleep({ kind: 'chapter' }); onClose() }}>Ende des Kapitels</button>
+        {sleep && <button className="danger" onClick={() => { onSleep(null); onClose() }}>Timer aus</button>}
+      </div>
+    </Sheet>
+  )
+}
+
+export default function ReadaloudBar({ playing, rate, sleep, onToggle, onPrev, onNext, onRate, onSleep, onClose, onListen }) {
   const [panel, setPanel] = useState(null)   // 'rate' | 'sleep'
   const [, tick] = useState(0)
   // Countdown des Sleep-Timers
@@ -22,7 +54,7 @@ export default function ReadaloudBar({ playing, rate, sleep, onToggle, onPrev, o
     return () => clearInterval(t)
   }, [sleep])
 
-  const sleepLabel = !sleep ? null : sleep.kind === 'chapter' ? 'Kapitelende' : clock((sleep.endsAt - Date.now()) / 1000)
+  const sleepLabel = sleepLabelOf(sleep)
 
   return (
     <>
@@ -39,30 +71,11 @@ export default function ReadaloudBar({ playing, rate, sleep, onToggle, onPrev, o
           {sleepLabel ?? <Icon name="moon" size={18} />}
         </button>
         <button className="icon-btn small readaloud-close" onClick={onClose} aria-label="Vorlesen beenden"><Icon name="close" size={16} /></button>
+        {onListen && <button className="icon-btn small readaloud-listen" onClick={onListen} aria-label="Nur hören (Hörbuch-Ansicht)" title="Nur hören"><Icon name="headphones" size={18} /></button>}
       </div>
 
-      {panel === 'rate' && (
-        <Sheet title="Geschwindigkeit" onClose={() => setPanel(null)}>
-          <div className="option-grid">
-            {READALOUD_RATES.map(r => (
-              <button key={r} className={rate === r ? 'active' : ''} onClick={() => { onRate(r); setPanel(null) }}>
-                {r.toLocaleString('de-DE')}×
-              </button>
-            ))}
-          </div>
-        </Sheet>
-      )}
-      {panel === 'sleep' && (
-        <Sheet title="Sleep-Timer" onClose={() => setPanel(null)}>
-          <div className="option-grid">
-            {SLEEP_OPTIONS.map(m => (
-              <button key={m} onClick={() => { onSleep({ kind: 'minutes', endsAt: Date.now() + m * 60_000 }); setPanel(null) }}>{m} Min.</button>
-            ))}
-            <button onClick={() => { onSleep({ kind: 'chapter' }); setPanel(null) }}>Ende des Kapitels</button>
-            {sleep && <button className="danger" onClick={() => { onSleep(null); setPanel(null) }}>Timer aus</button>}
-          </div>
-        </Sheet>
-      )}
+      {panel === 'rate' && <RateSheet rate={rate} onRate={onRate} onClose={() => setPanel(null)} />}
+      {panel === 'sleep' && <SleepSheet sleep={sleep} onSleep={onSleep} onClose={() => setPanel(null)} />}
     </>
   )
 }

@@ -1172,7 +1172,7 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 /* ===== Vorlesen (Storyteller / Readaloud) ===== */
 .readaloud-bar {
   display: flex; align-items: center; justify-content: center; gap: 6px;
-  margin: 0 auto; padding: 6px 10px; width: min(440px, calc(100% - 24px));
+  margin: 0 auto; padding: 6px 38px; width: min(440px, calc(100% - 24px));
   background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
   box-shadow: var(--shadow); position: relative; z-index: 6;
   animation: fade .15s ease-out;
@@ -1183,7 +1183,7 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
   background: var(--accent); color: var(--accent-fg, #fff);
 }
 .readaloud-small {
-  min-width: 48px; height: 36px; padding: 0 8px; border: 0; border-radius: 999px;
+  min-width: 44px; height: 36px; padding: 0 8px; border: 0; border-radius: 999px;
   background: none; color: var(--fg); font: inherit; font-size: 14px; font-variant-numeric: tabular-nums;
   display: grid; place-items: center;
 }
@@ -1202,3 +1202,12 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
   background: #fff; transform: rotate(-45deg);
   box-shadow: 0 0 0 .6px rgba(0,0,0,.55);
 }
+
+/* Nur hören (Storyteller): Hörbuch-Ansicht über dem Buch */
+.listen-view { z-index: 40; }
+.listen-text-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 14px; }
+.listen-sentence {
+  margin: 0; max-width: 34em; text-align: center; font-size: 14px; line-height: 1.45; color: var(--muted);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; min-height: 4.35em;
+}
+.readaloud-listen { position: absolute; left: 6px; opacity: .7; }

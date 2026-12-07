@@ -18,6 +18,7 @@ import HighlightSheet from './HighlightSheet.jsx'
 import LookupSheet from './LookupSheet.jsx'
 import { SelectionBar, ReactBar } from './HighlightBar.jsx'
 import ReadaloudBar from './ReadaloudBar.jsx'
+import ListenView from './ListenView.jsx'
 import { createReadaloud, hasReadaloud } from './readaloud.js'
 import { useAudio } from '../player/AudioProvider.jsx'
 import * as mediaSession from '../player/mediaSession.js'
@@ -85,7 +86,8 @@ export default function Reader({ id }) {
   // Vorlesen (EPUB mit eingebautem Ton, z. B. von Storyteller)
   const globalAudio = useAudio()
   const [hasAudio, setHasAudio] = useState(false)
-  const [raOpen, setRaOpen] = useState(false)       // Leiste sichtbar
+  const [raMode, setRaMode] = useState(null)        // null = nur lesen · 'follow' = mitlesen · 'listen' = nur hören
+  const [raSentence, setRaSentence] = useState('')  // Satz, der gerade gesprochen wird
   const [raPlaying, setRaPlaying] = useState(false)
   const raPlayingRef = useRef(false)
   raPlayingRef.current = raPlaying
@@ -328,8 +330,15 @@ export default function Reader({ id }) {
         return
       }
       lastTap = { t: now, x: e.clientX, y: e.clientY }
+      const target = e.target
       clearTimeout(tapTimer)
-      tapTimer = setTimeout(() => { lastTap = null; if (!annotationTapped.current) setChrome(c => !c) }, 300)
+      tapTimer = setTimeout(async () => {
+        lastTap = null
+        if (annotationTapped.current) return
+        // Beim Mitlesen: Satz antippen → dort weiterlesen
+        if (await raJumpRef.current?.(doc, target)) return
+        setChrome(c => !c)
+      }, 300)
     })
     // Maus (Mac): Doppelklick markiert das Wort → daraus die Lesezeichen-Linie
     doc.addEventListener('dblclick', e => {
@@ -632,6 +641,7 @@ export default function Reader({ id }) {
     raElRef.current?.classList?.remove('lz-ra-active')
     el.classList.add('lz-ra-active')
     raElRef.current = el
+    setRaSentence(el.textContent.trim().replace(/\s+/g, ' '))
     if (!onScreen(el)) await r.scrollToAnchor(el)
   }
   function hideSentence() {
@@ -657,6 +667,26 @@ export default function Reader({ id }) {
     return ra
   }
 
+  // Beim Mitlesen auf einen Satz getippt → ab diesem Satz vorlesen
+  const raModeRef = useRef(null)
+  raModeRef.current = raMode
+  const raJumpRef = useRef(null)
+  raJumpRef.current = async (doc, target) => {
+    const ra = raRef.current
+    if (!ra || raModeRef.current !== 'follow') return false
+    const index = viewRef.current?.renderer.getContents().find(c => c.doc === doc)?.index
+    if (index == null) return false
+    const list = await ra.loadSection(index)
+    const ids = new Map(list.map((it, j) => [it.text.split('#')[1], j]))
+    for (let el = target; el && el !== doc.body; el = el.parentElement)
+      if (el.id && ids.has(el.id)) {
+        const j = ids.get(el.id)
+        ra.play({ section: index, pick: () => j })
+        return true
+      }
+    return false
+  }
+
   // Ab hier vorlesen: erster Satz, der gerade auf dem Bildschirm beginnt.
   // Wird erst beim Antippen ermittelt (die Seite kann sich vorher noch neu aufgebaut haben).
   function startPoint() {
@@ -665,13 +695,17 @@ export default function Reader({ id }) {
     if (!content) return { section: view?.lastLocation?.section?.current ?? 0 }
     const { index, doc } = content
     const range = view.lastLocation?.range
+    // Sofort merken, was gerade zu sehen ist – gleich erscheint die Leiste unten,
+    // dann bricht das Buch neu um und die Seite sieht anders aus.
+    const visible = new Set()
+    for (const el of doc.body?.querySelectorAll('[id]') ?? []) if (startsOnScreen(el)) visible.add(el.id)
     return {
       section: index,
       pick: (list, k) => {
         if (k !== index) return 0
         const els = list.map(it => doc.getElementById(it.text.split('#')[1] ?? ''))
-        // 1. der erste Satz, dessen Anfang zu sehen ist
-        const j = els.findIndex(el => el && startsOnScreen(el))
+        // 1. der erste Satz, dessen Anfang zu sehen war
+        const j = els.findIndex(el => el && visible.has(el.id))
         if (j >= 0) return j
         // 2. sonst: der erste Satz nach dem Seitenanfang
         if (range) for (let i = 0; i < els.length; i++) {
@@ -686,7 +720,7 @@ export default function Reader({ id }) {
     const ra = readaloud()
     if (ra.playing) { ra.pause(); return }
     if (globalAudio?.playing) globalAudio.pause()   // Hörbuch im Hintergrund anhalten
-    setRaOpen(true)
+    setRaMode(m => m ?? 'follow')
     // Markierter Satz noch zu sehen → dort weiter, sonst ab der aktuellen Seite
     const el = raElRef.current
     const resume = ra.current && el?.isConnected && onScreen(el)
@@ -697,8 +731,8 @@ export default function Reader({ id }) {
       pause: () => raRef.current?.pause(),
       previoustrack: () => raRef.current?.prev(),
       nexttrack: () => raRef.current?.next(),
-      seekbackward: () => raRef.current?.prev(),
-      seekforward: () => raRef.current?.next(),
+      seekbackward: () => raRef.current?.seekBy(-30),
+      seekforward: () => raRef.current?.seekBy(30),
     })
   }
   function raClose() {
@@ -706,9 +740,41 @@ export default function Reader({ id }) {
     hideSentence()
     setRaSleep(null)
     raRef.current?.sleepAtChapterEnd(false)
-    setRaOpen(false)
+    setRaMode(null)
     mediaSession.clearSession()
   }
+  // Nur hören: große Hörbuch-Ansicht (startet das Vorlesen, falls es noch nicht läuft)
+  function raListen() {
+    setChrome(true)
+    if (!raRef.current?.playing) raToggle()
+    setRaMode('listen')
+  }
+  // Kapitel mit Ton davor/danach
+  function audioSection(from, dir) {
+    const sections = viewRef.current?.book?.sections ?? []
+    for (let k = from; k >= 0 && k < sections.length; k += dir) if (sections[k]?.mediaOverlay) return k
+    return -1
+  }
+  function raPrevChapter() {
+    const ra = raRef.current
+    if (!ra) return
+    if (ra.chapterTime().pos > 3) return ra.seekChapter(0)
+    const k = audioSection(ra.section - 1, -1)
+    ra.play({ section: k >= 0 ? k : ra.section })
+  }
+  function raNextChapter() {
+    const ra = raRef.current
+    if (!ra) return
+    const k = audioSection(ra.section + 1, 1)
+    if (k >= 0) ra.play({ section: k })
+  }
+  // Inhaltsverzeichnis in der Hör-Ansicht: Kapitel abspielen
+  function raPlayHref(href) {
+    const idx = viewRef.current?.resolveNavigation(href)?.index
+    setPanel(null)
+    if (idx != null) raRef.current?.play({ section: idx })
+  }
+
   function raRate(r) {
     updateSettings({ readaloudRate: r })
     raRef.current?.setRate(r)
@@ -756,15 +822,20 @@ export default function Reader({ id }) {
       <header className="reader-bar reader-top">
         <button className="icon-btn" onClick={() => navigate('/')} aria-label="Zur Bibliothek"><Icon name="back" /></button>
         <div className="reader-title">{meta?.title}</div>
-        {partner && (
+        {partner && !hasAudio && (
           <button className="icon-btn" onClick={switchToAudio} aria-label="Im Hörbuch weiterhören" title={`Weiterhören: ${partner.title}`}>
             <Icon name="headphones" />
           </button>
         )}
-        {hasAudio && !raOpen && (
-          <button className="icon-btn" onClick={raToggle} aria-label="Vorlesen" title="Vorlesen mit Markierung">
-            <Icon name="play" />
-          </button>
+        {hasAudio && !raMode && (
+          <>
+            <button className="icon-btn" onClick={raToggle} aria-label="Vorlesen" title="Mitlesen: vorlesen mit Markierung">
+              <Icon name="play" />
+            </button>
+            <button className="icon-btn" onClick={raListen} aria-label="Nur hören" title="Nur hören (Hörbuch-Ansicht)">
+              <Icon name="headphones" />
+            </button>
+          </>
         )}
         <button className="icon-btn" onClick={() => setPanel('toc')} aria-label="Inhalt"><Icon name="list" /></button>
         <button className="icon-btn" onClick={() => setPanel('search')} aria-label="Suchen"><Icon name="search" /></button>
@@ -845,8 +916,8 @@ export default function Reader({ id }) {
         {error && <div className="reader-loading">Fehler: {error}</div>}
       </main>
 
-      {raOpen && (
-        <ReadaloudBar playing={raPlaying} rate={settings.readaloudRate ?? 1} sleep={raSleep}
+      {raMode === 'follow' && (
+        <ReadaloudBar onListen={() => setRaMode('listen')} playing={raPlaying} rate={settings.readaloudRate ?? 1} sleep={raSleep}
           onToggle={raToggle} onPrev={() => raRef.current?.prev()} onNext={() => raRef.current?.next()}
           onRate={raRate} onSleep={raSetSleep} onClose={raClose} />
       )}
@@ -868,7 +939,14 @@ export default function Reader({ id }) {
         </div>
       </footer>
 
-      {panel === 'toc' && <TocPanel toc={toc} currentHref={loc?.tocHref} onSelect={goTo} onClose={closePanel} />}
+      {raMode === 'listen' && (
+        <ListenView book={meta} ra={raRef.current} playing={raPlaying} rate={settings.readaloudRate ?? 1} sleep={raSleep}
+          chapter={loc?.chapter} sentence={raSentence} fraction={loc?.fraction}
+          onToggle={raToggle} onRate={raRate} onSleep={raSetSleep}
+          onChapters={() => setPanel('toc')} onPrevChapter={raPrevChapter} onNextChapter={raNextChapter}
+          onText={() => setRaMode('follow')} onBack={() => navigate('/')} />
+      )}
+      {panel === 'toc' && <TocPanel toc={toc} currentHref={loc?.tocHref} onSelect={raMode === 'listen' ? raPlayHref : goTo} onClose={closePanel} />}
       {panel === 'search' && <SearchPanel view={viewRef.current} state={searchState.current} onSelect={goTo} onClose={closePanel} />}
       {panel === 'notebook' && (
         <NotebookPanel bookId={id} tab={notebookTab} highlights={highlights} categories={categories} bookmarks={bookmarks}
