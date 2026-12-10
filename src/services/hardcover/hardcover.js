@@ -153,27 +153,34 @@ export async function pushProgress(bookId, { force = false } = {}) {
 
   const audio = book.type === 'audiobook'
   const { edition, total } = pickEdition(st, audio, link)
+  // Lese-Runde steht auf einer Ausgabe im anderen Format (z. B. erst Hörbuch
+  // gehört, jetzt im E-Book bzw. Storyteller-Buch weiter)?
+  const wrongFormat = !!st.read.edition && (audio ? !st.read.edition.seconds : !st.read.edition.pages)
   const frac = Math.min(1, Math.max(0, progress.fraction ?? 0))
   const object = {}
   let label
   if (audio) {
     const seconds = Math.round(total ? frac * total : (progress.position ?? 0))
-    if (!force && seconds === st.read.seconds) return
+    if (!force && !wrongFormat && seconds === st.read.seconds) return
     object.progress_seconds = seconds
     label = `${Math.round(frac * 100)} % gehört`
   } else {
     if (!total) return report(book, 'nicht gesendet – Hardcover kennt die Seitenzahl nicht (auf Hardcover eine Ausgabe wählen)', { skipped: true })
     // Nicht versehentlich "fertig" melden, solange das Ende nicht erreicht ist
     const pages = frac >= 0.995 ? total : Math.min(total - 1, Math.max(1, Math.round(frac * total)))
-    if (!force && pages === st.read.pages) return
+    if (!force && !wrongFormat && pages === st.read.pages) return
     object.progress_pages = pages
     label = `Seite ${pages} von ${total}`
   }
-  // Lese-Runde ohne Ausgabe: passende Ausgabe mitschicken, sonst zählt Hardcover die Seiten nicht
-  if (!st.read.edition && edition?.id) object.edition_id = edition.id
+  // Lese-Runde ohne Ausgabe – oder mit einer Ausgabe im anderen Format (z. B. erst
+  // Hörbuch gehört, jetzt im E-Book bzw. Storyteller-Buch weiter): passende
+  // Ausgabe mitschicken. Sonst zeigt Hardcover weiter den alten Stand an
+  // (bei einer Hörbuch-Ausgabe zählen nur die Minuten, nicht die Seiten).
+  if ((!st.read.edition || wrongFormat) && edition?.id && edition.id !== st.read.edition?.id) object.edition_id = edition.id
 
   const sent = load(SENT_KEY, {})
-  const value = JSON.stringify(object)
+  // mit der Lese-Runde: nach einer neuen Runde auf Hardcover wird wieder gesendet
+  const value = JSON.stringify({ read: st.read.id, ...object })
   if (!force && sent[bookId]?.value === value) return
   try {
     const r = await api.updateRead(st.read.id, object)
@@ -187,7 +194,7 @@ export async function pushProgress(bookId, { force = false } = {}) {
     ...st.read,
     pages: object.progress_pages ?? st.read.pages,
     seconds: object.progress_seconds ?? st.read.seconds,
-    edition: st.read.edition ?? (object.edition_id ? edition : null),
+    edition: object.edition_id ? edition : st.read.edition,
   }
   sent[bookId] = { value, at: Date.now() }
   save(SENT_KEY, sent)

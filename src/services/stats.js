@@ -78,6 +78,8 @@ export function flush() {
 // Lesen: zählt, solange die Seite sichtbar ist und in den letzten 2 Minuten
 // geblättert/gescrollt/getippt wurde (wer einschläft, sammelt keine Zeit).
 // Hören: zählt, solange das Hörbuch läuft – auch bei gesperrtem Bildschirm.
+// isActive (optional beim Lesen): false = gerade nicht als Lesen zählen
+// (z. B. weil ein Storyteller-Buch vorliest – das zählt dann als Hören).
 export function startTracking(kind, book, isActive) {
   let last = Date.now()
   let lastActivity = Date.now()
@@ -87,7 +89,7 @@ export function startTracking(kind, book, isActive) {
     last = now
     const active = kind === 'listen'
       ? isActive()
-      : document.visibilityState === 'visible' && now - lastActivity < 120_000
+      : document.visibilityState === 'visible' && now - lastActivity < 120_000 && (isActive ? isActive() : true)
     if (active && delta > 0) add(kind, book, delta)
   }
   const timer = setInterval(tick, 15_000)   // alle 15 s reicht (Akku)

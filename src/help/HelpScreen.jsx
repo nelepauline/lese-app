@@ -13,6 +13,8 @@ const SECTIONS = [
       ['Nur ins Regal stellen', '„Hinzufügen“ → „Nur ins Regal stellen“: Titel, Cover, Länge und Kapitel werden übernommen, die Datei aber nicht gespeichert (spart Speicher). Das Buch zeigt „Nicht geladen“.'],
       ['Datei später laden', 'Bei „Nicht geladen“ oder „Datei fehlt“ einfach aufs Cover tippen und dieselbe Datei wählen – Position, Markierungen und Statistik bleiben.'],
       ['Bücher zum Mitlesen (Storyteller)', 'Readaloud-EPUBs von Storyteller (Buch mit eingebautem Ton) ganz normal über „Bücher & Hörbücher“ hinzufügen. Sie sind groß (oft 200–400 MB) – am besten am Mac hinzufügen oder mit WLAN.'],
+      ['Storyteller-Version für ein Buch, das schon da ist', 'Damit Position, Markierungen und Statistik bleiben: beim Buch „…“ → „Speicher freigeben“, dann aufs Cover tippen und die Storyteller-Datei wählen (die Frage „scheint nicht … zu sein“ mit OK bestätigen). Markierungen werden über ihren Text wiedergefunden, die Position landet am richtigen Absatz. Auf jedem Gerät so austauschen.'],
+      ['Zeit beim Mitlesen', 'Solange vorgelesen wird (Mitlesen oder Nur hören), zählt die Zeit als Hören – auch bei gesperrtem Bildschirm.'],
       ['Tipp', 'Viele Hörbücher am besten am Mac einsortieren – am iPhone kopiert iOS jede Datei erst komplett, das dauert.'],
       ['Deine Originale', 'Die App speichert eine eigene Kopie. Löschen in der App löscht nie deine Originaldatei.'],
     ],

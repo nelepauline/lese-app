@@ -1,6 +1,6 @@
 // Importiert Dateien aus der Dateiauswahl in die lokale Bibliothek.
 // Cloud-Bücher (services/cloud) nutzen analyzeFile() nach dem Herunterladen.
-import { addBook, listBooks, newId, requestPersistentStorage, storeDownload, getCover } from '../db/db.js'
+import { addBook, listBooks, newId, requestPersistentStorage, storeDownload, getCover, getProgress, putProgress } from '../db/db.js'
 import { isZip, readEpubInfo } from '../formats/epub/epubInfo.js'
 import { isMp4, readAudiobookInfo } from '../formats/m4b/mp4.js'
 import { fingerprint } from './sync/fingerprint.js'
@@ -55,7 +55,17 @@ export const isMissingFile = b => b.fileStored === false && !b.remote
 export async function attachFile(book, file, analyzed) {
   const { type, meta, blob, cover, syncKey } = analyzed ?? await analyzeFile(file)
   const hasCover = !!(await getCover(book.id))
-  const updated = { ...book, type, fileName: file.name, size: file.size, syncKey: book.syncKey || syncKey, fileStored: true, source: 'local', archived: false, archivedAt: undefined, remoteOnly: false, remoteDevices: undefined, listOnly: false, hasMediaOverlay: !!meta?.hasMediaOverlay }
+  // Andere Datei als vorher (z. B. Storyteller-Version statt Original)? Dann die
+  // gespeicherte Position als „aus der alten Datei“ kennzeichnen – der Reader
+  // springt dann sicher an den richtigen Absatz statt irgendwohin
+  const oldKey = book.fileKey ?? book.syncKey
+  if (oldKey && oldKey !== syncKey) {
+    const p = await getProgress(book.id)
+    if (p?.cfi && !p.file) await putProgress(book.id, { ...p, file: oldKey })
+  }
+  // fileKey: Fingerabdruck der Datei, die jetzt wirklich da ist (kann eine andere
+  // sein als beim ersten Hinzufügen, z. B. die Storyteller-Version) – syncKey bleibt
+  const updated = { ...book, type, fileKey: syncKey, fileName: file.name, size: file.size, syncKey: book.syncKey || syncKey, fileStored: true, source: 'local', archived: false, archivedAt: undefined, remoteOnly: false, remoteDevices: undefined, listOnly: false, hasMediaOverlay: !!meta?.hasMediaOverlay }
   await storeDownload(updated, blob, hasCover ? null : cover)
   requestPersistentStorage()
   return updated
@@ -79,6 +89,7 @@ export async function importFile(file) {
     fileName: file.name,
     size: file.size,
     syncKey,
+    fileKey: syncKey,
     source: 'local',
     fileStored: true,
     addedAt: Date.now(),

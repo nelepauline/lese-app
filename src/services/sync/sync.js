@@ -289,6 +289,7 @@ async function merge(remote, tombs) {
         fraction: lp.fraction ?? 0,
         chapter: lp.chapter ?? '',
         ...(lp.cfi ? { cfi: lp.cfi } : {}),
+        ...(lp.file ? { file: lp.file } : {}),   // aus welcher Datei die Stelle stammt
         ...(lp.position != null ? { position: lp.position } : {}),
         updatedAt: lp.updatedAt,
         deviceId: me.id,

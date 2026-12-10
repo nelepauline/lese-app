@@ -20,6 +20,7 @@ import { SelectionBar, ReactBar } from './HighlightBar.jsx'
 import ReadaloudBar from './ReadaloudBar.jsx'
 import ListenView from './ListenView.jsx'
 import { createReadaloud, hasReadaloud } from './readaloud.js'
+import { robustResolver } from './anchors.js'
 import { useAudio } from '../player/AudioProvider.jsx'
 import * as mediaSession from '../player/mediaSession.js'
 import SyncOffer from '../components/SyncOffer.jsx'
@@ -56,6 +57,7 @@ export default function Reader({ id }) {
   const [cfiLib, setCfiLib] = useState(null)
   const searchState = useRef({ query: '', results: [] })
   const [offer, setOffer] = useState(null)   // anderes Gerät war woanders
+  const foreignCfis = useRef(new Set())      // Positionen aus einer anderen Datei
   const offerRef = useRef(null)
   const [edge, setEdge] = useState(null)     // Scroll-Modus: 'end' / 'start' eines Kapitels erreicht
 
@@ -101,6 +103,7 @@ export default function Reader({ id }) {
     let view
     let saveTimer
     let pendingSave = null   // noch nicht gespeicherte Position
+    let fileKey = ''         // welche Datei gerade offen ist (Fingerabdruck)
     // Offene Position sofort speichern und an Hardcover senden
     const leave = async () => {
       clearTimeout(saveTimer)
@@ -136,6 +139,17 @@ export default function Reader({ id }) {
       await view.open(new File([blob], book.fileName || 'book.epub', { type: 'application/epub+zip' }))
       if (!alive) return
       applySettings(view, settingsRef.current, pageRef.current)
+
+      // Stellen aus einer anderen Datei (z. B. Original-EPUB ↔ Storyteller-Version)
+      // trotzdem wiederfinden: Markierungen über ihren Text, Positionen am Absatz
+      fileKey = book.fileKey ?? book.syncKey ?? ''
+      if (progress?.cfi && progress.file && progress.file !== fileKey) foreignCfis.current.add(progress.cfi)
+      view.resolveCFI = robustResolver(view.resolveCFI.bind(view), {
+        hintFor: cfi => highlightsRef.current.find(h => h.cfi === cfi)?.text
+          ?? bookmarksRef.current.find(b => b.cfi === cfi && (b.kind === 'line' || b.kind === 'spicy'))?.excerpt
+          ?? null,
+        blockOnly: cfi => foreignCfis.current.has(cfi),
+      })
 
       // ---- Markierungen zeichnen ----
       const { Overlayer } = await import('../vendor/foliate-js/overlayer.js')
@@ -208,7 +222,7 @@ export default function Reader({ id }) {
         tracker.current?.activity()
         // Fortschritt speichern (gebündelt, nicht bei jedem Scrollschritt)
         clearTimeout(saveTimer)
-        pendingSave = { fraction: next.fraction, cfi: next.cfi, chapter: next.chapter }
+        pendingSave = { fraction: next.fraction, cfi: next.cfi, chapter: next.chapter, ...(fileKey ? { file: fileKey } : {}) }
         saveTimer = setTimeout(() => { const p = pendingSave; pendingSave = null; if (p) saveProgress(id, p) }, 800)
       })
 
@@ -233,7 +247,8 @@ export default function Reader({ id }) {
       } catch { /* egal */ }
       partnerOf(book).then(p => { if (alive) setPartner(p) })
       newerPartnerPosition(id).then(o => { if (alive && o) setPairOffer(o) }).catch(() => {})
-      tracker.current = startTracking('read', book)
+      // Lesen zählt nicht, solange vorgelesen wird (das zählt als Hören, s. u.)
+      tracker.current = startTracking('read', book, () => !raRef.current?.playing)
       setHasAudio(hasReadaloud(view.book))
       setToc(view.book.toc ?? [])
       setReady(true)
@@ -493,7 +508,11 @@ export default function Reader({ id }) {
   function answerOffer(jump) {
     const o = offerRef.current
     if (jump && o) {
-      if (o.remote.cfi) viewRef.current?.goTo(o.remote.cfi)
+      if (o.remote.cfi) {
+        // vom anderen Gerät mit einer anderen Datei → nur bis zum Absatz genau
+        if (o.remote.file && o.remote.file !== (meta?.fileKey ?? meta?.syncKey)) foreignCfis.current.add(o.remote.cfi)
+        viewRef.current?.goTo(o.remote.cfi)
+      }
       else viewRef.current?.goToFraction(o.remote.fraction ?? 0)
     }
     o?.release()
@@ -657,6 +676,8 @@ export default function Reader({ id }) {
       onUnhighlight: hideSentence,
       onState: (playing, reason) => {
         setRaPlaying(playing)
+        // Pause → Position sofort speichern und an Hardcover (wie beim Hörbuch)
+        if (!playing) leaveRef.current?.()
         mediaSession.setPlaybackState(playing)
         if (reason === 'sleep' || reason === 'end') setRaSleep(null)
       },
@@ -783,6 +804,13 @@ export default function Reader({ id }) {
     setRaSleep(s)
     raRef.current?.sleepAtChapterEnd(s?.kind === 'chapter')
   }
+  // Vorlesen zählt als Hörzeit – auch bei gesperrtem Bildschirm
+  useEffect(() => {
+    if (!raMode || !meta) return
+    const t = startTracking('listen', meta, () => !!raRef.current?.playing)
+    return () => t.stop()
+  }, [raMode, meta?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Geschwindigkeit übernehmen (auch wenn sie woanders geändert wurde)
   useEffect(() => { raRef.current?.setRate(settings.readaloudRate ?? 1) }, [settings.readaloudRate])
   // Sleep-Timer (Minuten)
