@@ -71,7 +71,8 @@ export async function attachFile(book, file, analyzed) {
   return updated
 }
 
-export async function importFile(file) {
+// askAttach(analyzed, books) → Buch ohne Datei, an das die Datei soll, oder null
+export async function importFile(file, askAttach) {
   const existing = await listBooks()
   const dup = existing.find(b => b.fileName === file.name && b.size === file.size)
   if (dup && !isMissingFile(dup)) return { book: dup, duplicate: true }
@@ -80,8 +81,11 @@ export async function importFile(file) {
   const analyzed = await analyzeFile(file)
   const { type, meta, blob, cover, syncKey } = analyzed
   // Gehört die Datei zu einem Buch, dessen Datei fehlt? (gleicher Fingerabdruck)
-  const match = existing.find(b => isMissingFile(b) && b.syncKey && b.syncKey === syncKey)
+  const match = existing.find(b => isMissingFile(b) && b.syncKey && (b.syncKey === syncKey || b.fileKey === syncKey))
+    ?? askAttach?.({ ...analyzed, fileName: file.name }, existing)
   if (match) return { book: await attachFile(match, file, analyzed), attached: true }
+  const loaded = existing.find(b => b.fileKey === syncKey && !isMissingFile(b))
+  if (loaded) return { book: loaded, duplicate: true }
   const book = {
     id: newId(),
     type,

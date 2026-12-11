@@ -6,6 +6,7 @@ import Cover from '../components/Cover.jsx'
 import { saveBookMeta } from '../services/bookMeta.js'
 import HardcoverLinkSheet from '../components/HardcoverLink.jsx'
 import { useHardcover, linkOf, unlinkBook } from '../services/hardcover/hardcover.js'
+import { duplicatesOf, mergeBooks } from '../services/mergeBooks.js'
 import { partnerOf, pairBooks, unpair, pairCandidates } from '../services/pairing.js'
 
 export default function EditBook({ book, allSeries, allAuthors, cloudName, onClose, onSaved, onDelete, onRemoveDownload, onArchive, onUnload, shelves = [], shelf, onMove, canPrivate }) {
@@ -27,6 +28,16 @@ export default function EditBook({ book, allSeries, allAuthors, cloudName, onClo
   const [partner, setPartner] = useState(null)
   const [pairing, setPairing] = useState(null)   // Kandidaten-Liste offen
   useEffect(() => { partnerOf(book).then(setPartner) }, [book])
+  const [doubles, setDoubles] = useState([])     // dasselbe Buch noch einmal (andere Datei)
+  const [merging, setMerging] = useState(false)
+  useEffect(() => { duplicatesOf(book).then(setDoubles) }, [book])
+  async function merge(other) {
+    const [keep, drop] = book.fileStored === false ? [book, other] : [other, book]
+    if (!confirm(`Beide Bücher zu einem machen?\n\nEs bleibt „${keep.title}“ mit seiner Position, seinen Markierungen und Notizen. Es bekommt die Datei von „${drop.title}“, und der doppelte Eintrag verschwindet.`)) return
+    setMerging(true)
+    try { await mergeBooks(book.id, other.id); onSaved(); onClose() }
+    catch (err) { console.error(err); setError('Zusammenführen hat nicht geklappt: ' + (err.message || err)); setMerging(false) }
+  }
   const otherLabel = book.type === 'audiobook' ? 'E-Book' : 'Hörbuch'
 
   useEffect(() => () => { if (coverPreview) URL.revokeObjectURL(coverPreview) }, [coverPreview])
@@ -104,6 +115,14 @@ export default function EditBook({ book, allSeries, allAuthors, cloudName, onClo
         </div>
         <p className="muted small">Geändert wird nur die Anzeige in Lesezeit, die Datei selbst bleibt unverändert.
           Mit dem Geräte-Abgleich erscheinen die Änderungen auch auf deinen anderen Geräten.</p>
+
+        {doubles.length > 0 && <label>Doppelt vorhanden?</label>}
+        {doubles.map(d => (
+          <div className="hc-row" key={d.id}>
+            <span className="small">Dasselbe Buch wie <b>{d.title}</b>{d.fileStored === false ? ' (nicht geladen)' : ''}</span>
+            <button type="button" className="btn small" disabled={merging} onClick={() => merge(d)}>{merging ? 'Moment …' : 'Zusammenführen'}</button>
+          </div>
+        ))}
 
         <label>Buchpaar</label>
         <div className="hc-row">

@@ -1,6 +1,7 @@
 // Bibliothek: alle Bücher und Hörbücher mit Cover, Titel, Autor und Fortschritt.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { listBooks, getAllProgress, deleteBook, setArchived, setShelf, updateBook, unloadFile } from '../db/db.js'
+import { findMissingMatch } from '../services/mergeBooks.js'
 import { importFile, importListOnly, isMissingFile, attachFile, analyzeFile } from '../services/importer.js'
 import { navigate } from '../lib/router.js'
 import { percent, fileSize } from '../lib/format.js'
@@ -218,6 +219,12 @@ export default function Library() {
   useEffect(() => { if (cloud.justSignedIn && !cloud.folder) setShowCloud(true) }, [cloud.justSignedIn, cloud.folder])
   useEffect(() => { sessionStorage.setItem('lib-tab', tab) }, [tab])
 
+  // Neue Datei, aber ein gleichnamiges Buch ohne Datei steht schon da → nachfragen
+  function askAttach({ type, meta, fileName }, all) {
+    const m = findMissingMatch(all, { type, title: meta?.title, fileName, allowPrivate: priv.unlocked })
+    return m && confirm(`„${m.title}“ steht schon ohne Datei in deiner Bibliothek. Gehört diese Datei dazu?\n\nOK: Position, Markierungen und Statistik bleiben.\nAbbrechen: als neues Buch hinzufügen.`) ? m : null
+  }
+
   async function onFiles(e) {
     const files = [...e.target.files]
     e.target.value = ''
@@ -228,7 +235,7 @@ export default function Library() {
     for (const [i, file] of files.entries()) {
       setBusy(files.length > 1 ? `${listOnly ? 'Lese' : 'Importiere'} ${i + 1} von ${files.length} …` : `${listOnly ? 'Lese' : 'Importiere'} „${file.name}“ …`)
       try {
-        const { duplicate, attached, book: imported } = await (listOnly ? importListOnly(file) : importFile(file))
+        const { duplicate, attached, book: imported } = await (listOnly ? importListOnly(file) : importFile(file, askAttach))
         if (priv.unlocked && imported && !imported.private) await updateBook(imported.id, { private: true, privateAt: Date.now() })
         if (attached) reattached++
         else if (!duplicate) added++
