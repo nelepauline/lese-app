@@ -27,7 +27,7 @@ const SECTIONS = [
       ['Verschieben', 'In der Auswahl unten „→ Will ich lesen“, „→ Archiv“ usw. – oder beim Buch „…“ → Regal.'],
       ['Archivieren', 'Für gelesene Bücher: kommt ins Archiv, die Datei wird gelöscht (Speicher frei). Cover, Markierungen, Notizen und Statistik bleiben.'],
       ['Speicher freigeben', 'Auswahl → „Speicher freigeben“ (oder „…“ → „Speicher freigeben“): Datei löschen, das Buch bleibt in seinem Regal als „Nicht geladen“.'],
-      ['Bearbeiten „…“', 'Oben rechts am Cover (Liste: in der Zeile): Titel, Autor/in, Serie & Band, Cover, Buchpaar, Hardcover-Verknüpfung, Regal, Löschen.'],
+      ['Bearbeiten „…“', 'Oben rechts am Cover (Liste: in der Zeile). Oben: Regal, Buchpaar und „Speicher freigeben“. Darunter zum Aufklappen: „Titel, Cover und Serie ändern“, „Hardcover“ und „Löschen“. Ist ein Buch doppelt, steht das ganz oben.'],
       ['Zeichen am Cover', 'Oben links: 🎧 Hörbuch, 📖🎧 E-Book + Hörbuch (Buchpaar), Buch mit Schallwellen = Buch zum Mitlesen (Storyteller, mit eingebautem Ton). Blass und durchgestrichen = gibt es, ist aber auf diesem Gerät nicht geladen (z. B. beim Buchpaar nur das Hörbuch). Unten: „Nicht geladen“, „Auf Mac“ (liegt auf einem anderen Gerät) oder „Datei fehlt“.'],
       ['Buchpaar', 'E-Book und Hörbuch desselben Buchs verbinden („…“ → Buchpaar). Sie erscheinen als ein Cover und du kannst kapitelgenau zwischen Lesen und Hören wechseln.'],
     ],
@@ -93,7 +93,7 @@ const SECTIONS = [
     title: 'Geräte, Hardcover & Sicherung', icon: '🔄', items: [
       ['Geräte abgleichen', 'Einstellungen → mit GitHub verbinden. Abgeglichen werden Position, Lesezeichen, Markierungen, Bilder, Cover, Regale, Ansicht, Vokabeln, Statistik. Bücher anderer Geräte erscheinen ausgegraut („Auf Mac“).'],
       ['Wann wird abgeglichen?', 'Beim Öffnen der App, beim Verlassen eines Buchs oder der App – und beim Lesen alle paar Minuten.'],
-      ['Hardcover', 'Einstellungen → Hardcover verbinden, beim Buch „…“ verknüpfen. Fortschritt wird beim Verlassen des Buchs (bzw. Pause im Hörbuch) gesendet, beim Lesen alle 10 Min. Zitate und Momente nur für Follower.'],
+      ['Hardcover', 'Einstellungen → Hardcover verbinden, beim Buch „…“ → „Hardcover“ verknüpfen. Fortschritt wird beim Verlassen des Buchs (bzw. Pause im Hörbuch) gesendet, beim Lesen alle 10 Min. Zitate und Momente nur für Follower.'],
       ['Datensicherung', 'Einstellungen → „Sicherung erstellen“ (ohne Buchdateien, auf Wunsch mit Anmeldungen) und „Wiederherstellen“.'],
       ['Speicherplatz', 'Einstellungen zeigt, wie viel Platz Hörbücher, E-Books und Cover belegen.'],
     ],
