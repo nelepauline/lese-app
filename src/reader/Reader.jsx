@@ -20,6 +20,7 @@ import { SelectionBar, ReactBar } from './HighlightBar.jsx'
 import ReadaloudBar from './ReadaloudBar.jsx'
 import ListenView from './ListenView.jsx'
 import { createReadaloud, hasReadaloud } from './readaloud.js'
+import Progress from '../components/Progress.jsx'
 import { robustResolver } from './anchors.js'
 import { useAudio } from '../player/AudioProvider.jsx'
 import * as mediaSession from '../player/mediaSession.js'
@@ -47,6 +48,8 @@ export default function Reader({ id }) {
   const [meta, setMeta] = useState(null)
   const [error, setError] = useState(null)
   const [ready, setReady] = useState(false)
+  const [openStep, setOpenStep] = useState('Buch wird vom Gerät geladen …')
+  const [raLoading, setRaLoading] = useState(false)   // Ton des Kapitels wird geladen
   const [loc, setLoc] = useState(null)        // aktuelle Position
   const [toc, setToc] = useState([])
   const [panel, setPanel] = useState(null)    // 'toc' | 'search' | 'bookmarks' | 'settings'
@@ -136,6 +139,7 @@ export default function Reader({ id }) {
       viewRef.current = view
       containerRef.current.append(view)
       // foliate-js braucht einen Dateinamen → Blob in File verpacken
+      setOpenStep('Kapitel werden gelesen …')
       await view.open(new File([blob], book.fileName || 'book.epub', { type: 'application/epub+zip' }))
       if (!alive) return
       applySettings(view, settingsRef.current, pageRef.current)
@@ -231,6 +235,7 @@ export default function Reader({ id }) {
       view.addEventListener('wheel', onWheel, { passive: true })
 
       // Ohne gespeicherten Stand: am Anfang des eigentlichen Textes beginnen
+      setOpenStep(progress ? 'Deine letzte Stelle wird gesucht …' : 'Erste Seite wird vorbereitet …')
       await view.init({ lastLocation: progress?.cfi, showTextStart: true })
       if (!alive) return
       // Vom Hörbuch übergeben (nur Anteil, keine genaue Stelle)
@@ -681,6 +686,7 @@ export default function Reader({ id }) {
         mediaSession.setPlaybackState(playing)
         if (reason === 'sleep' || reason === 'end') setRaSleep(null)
       },
+      onLoading: setRaLoading,
       onError: err => { console.error(err); alert(`Vorlesen geht gerade nicht: ${err.message || err}`) },
     })
     ra.setRate(settingsRef.current.readaloudRate ?? 1)
@@ -940,12 +946,12 @@ export default function Reader({ id }) {
       )}
 
       <main className="reader-view" ref={containerRef}>
-        {!ready && !error && <div className="reader-loading">Buch wird geöffnet …</div>}
+        {!ready && !error && <div className="reader-loading reader-opening"><Progress title={meta?.title} text={openStep} slowHint="Große Bücher brauchen beim Öffnen etwas länger." /></div>}
         {error && <div className="reader-loading">Fehler: {error}</div>}
       </main>
 
       {raMode === 'follow' && (
-        <ReadaloudBar onListen={() => setRaMode('listen')} playing={raPlaying} rate={settings.readaloudRate ?? 1} sleep={raSleep}
+        <ReadaloudBar loading={raLoading} onListen={() => setRaMode('listen')} playing={raPlaying} rate={settings.readaloudRate ?? 1} sleep={raSleep}
           onToggle={raToggle} onPrev={() => raRef.current?.prev()} onNext={() => raRef.current?.next()}
           onRate={raRate} onSleep={raSetSleep} onClose={raClose} />
       )}
@@ -968,7 +974,7 @@ export default function Reader({ id }) {
       </footer>
 
       {raMode === 'listen' && (
-        <ListenView book={meta} ra={raRef.current} playing={raPlaying} rate={settings.readaloudRate ?? 1} sleep={raSleep}
+        <ListenView loading={raLoading} book={meta} ra={raRef.current} playing={raPlaying} rate={settings.readaloudRate ?? 1} sleep={raSleep}
           chapter={loc?.chapter} sentence={raSentence} fraction={loc?.fraction}
           onToggle={raToggle} onRate={raRate} onSleep={raSetSleep}
           onChapters={() => setPanel('toc')} onPrevChapter={raPrevChapter} onNextChapter={raNextChapter}

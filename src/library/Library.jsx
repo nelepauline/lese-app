@@ -1,6 +1,7 @@
 // Bibliothek: alle Bücher und Hörbücher mit Cover, Titel, Autor und Fortschritt.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { listBooks, getAllProgress, deleteBook, setArchived, setShelf, updateBook, unloadFile } from '../db/db.js'
+import Progress from '../components/Progress.jsx'
 import { findMissingMatch } from '../services/mergeBooks.js'
 import { importFile, importListOnly, isMissingFile, attachFile, analyzeFile } from '../services/importer.js'
 import { navigate } from '../lib/router.js'
@@ -145,7 +146,9 @@ export default function Library() {
   const [tab, setTab] = useState(() => sessionStorage.getItem('lib-tab') || 'reading')
   const [selecting, setSelecting] = useState(false)     // Mehrfachauswahl
   const [selected, setSelected] = useState(() => new Set())
-  const [busy, setBusy] = useState(null)
+  const [busy, setBusy] = useState(null)         // { title, text, done, total }
+  const [done, setDone] = useState(null)         // kurze Fertig-Meldung
+  useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(null), 6000); return () => clearTimeout(t) }, [done])
   const [message, setMessage] = useState(null)
   const fileInput = useRef()
   const attachInput = useRef()          // Datei für ein Buch ohne Datei auswählen
@@ -225,20 +228,29 @@ export default function Library() {
     return m && confirm(`„${m.title}“ steht schon ohne Datei in deiner Bibliothek. Gehört diese Datei dazu?\n\nOK: Position, Markierungen und Statistik bleiben.\nAbbrechen: als neues Buch hinzufügen.`) ? m : null
   }
 
+  // Ladeanzeige: was passiert gerade mit welcher Datei?
+  const showStep = (file, i = 0, n = 1) => step => setBusy({
+    title: file.name,
+    text: (n > 1 ? `Datei ${i + 1} von ${n}: ` : '')
+      + (step === 'save' ? `Speichere ${fileSize(file.size)} auf diesem Gerät …` : 'Lese Titel, Cover und Kapitel …'),
+    done: i, total: n,
+  })
+
   async function onFiles(e) {
     const files = [...e.target.files]
     e.target.value = ''
     const listOnly = listOnlyRef.current
     listOnlyRef.current = false
     const errors = []
-    let added = 0, reattached = 0
+    let added = 0, reattached = 0, lastBook = null
     for (const [i, file] of files.entries()) {
-      setBusy(files.length > 1 ? `${listOnly ? 'Lese' : 'Importiere'} ${i + 1} von ${files.length} …` : `${listOnly ? 'Lese' : 'Importiere'} „${file.name}“ …`)
+      const onStep = showStep(file, i, files.length)
+      onStep('read')
       try {
-        const { duplicate, attached, book: imported } = await (listOnly ? importListOnly(file) : importFile(file, askAttach))
+        const { duplicate, attached, book: imported } = await (listOnly ? importListOnly(file) : importFile(file, askAttach, onStep))
         if (priv.unlocked && imported && !imported.private) await updateBook(imported.id, { private: true, privateAt: Date.now() })
         if (attached) reattached++
-        else if (!duplicate) added++
+        else if (!duplicate) { added++; lastBook = imported }
       } catch (err) {
         console.error(err)
         errors.push(err.message || String(err))
@@ -246,7 +258,10 @@ export default function Library() {
     }
     setBusy(null)
     await refresh()
-    if (added) setTab('want')   // neue Bücher stehen bei „Will ich lesen“
+    if (added) {
+      setTab('want')   // neue Bücher stehen bei „Will ich lesen“
+      setDone(added === 1 ? `Fertig: „${lastBook?.title ?? 'Buch'}“ steht jetzt bei „Will ich lesen“.` : `Fertig: ${added} Bücher stehen jetzt bei „Will ich lesen“.`)
+    }
     if (errors.length) setMessage(errors.join('\n'))
     else if (reattached && !added) setMessage(reattached === 1 ? 'Datei zugeordnet – das Buch ist wieder lesbar.' : `${reattached} Dateien zugeordnet – die Bücher sind wieder lesbar.`)
     else if (!added) setMessage('Diese Datei ist schon in der Bibliothek.')
@@ -320,12 +335,14 @@ export default function Library() {
     const book = attachFor
     setAttachFor(null)
     if (!file || !book) return
-    setBusy(`Ordne „${file.name}“ zu …`)
+    const onStep = showStep(file)
+    onStep('read')
     try {
-      const analyzed = await analyzeFile(file)
+      const analyzed = await analyzeFile(file, onStep)
       if (book.syncKey && analyzed.syncKey !== book.syncKey &&
         !confirm(`Diese Datei scheint nicht „${book.title}“ zu sein. Trotzdem verwenden?`)) return
-      await attachFile(book, file, analyzed)
+      await attachFile(book, file, analyzed, onStep)
+      setDone(`Fertig: „${book.title}“ ist wieder geladen.`)
     } catch (err) {
       setMessage(err.message || String(err))
     } finally {
@@ -704,7 +721,8 @@ export default function Library() {
         </div>
       )}
 
-      {busy && <div className="notice">{busy}</div>}
+      {busy && <Progress className="notice library-progress" {...busy} slowHint="Große Dateien brauchen etwas. Lass die App so lange offen." />}
+      {done && !busy && <div className="notice" role="status" onClick={() => setDone(null)}>{done}</div>}
       {message && (
         <div className="notice notice-error" onClick={() => setMessage(null)}>
           {message}<span className="notice-close">Tippen zum Schließen</span>

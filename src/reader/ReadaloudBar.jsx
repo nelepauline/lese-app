@@ -44,7 +44,7 @@ export function SleepSheet({ sleep, onSleep, onClose }) {
   )
 }
 
-export default function ReadaloudBar({ playing, rate, sleep, onToggle, onPrev, onNext, onRate, onSleep, onClose, onListen }) {
+export default function ReadaloudBar({ loading, playing, rate, sleep, onToggle, onPrev, onNext, onRate, onSleep, onClose, onListen }) {
   const [panel, setPanel] = useState(null)   // 'rate' | 'sleep'
   const [, tick] = useState(0)
   // Countdown des Sleep-Timers
@@ -63,7 +63,7 @@ export default function ReadaloudBar({ playing, rate, sleep, onToggle, onPrev, o
           {rate.toLocaleString('de-DE')}×
         </button>
         <button className="icon-btn" onClick={onPrev} aria-label="Satz zurück"><Icon name="prevChapter" /></button>
-        <button className="readaloud-play" onClick={onToggle} aria-label={playing ? 'Pause' : 'Vorlesen'}>
+        <button className={`readaloud-play ${loading ? 'is-loading' : ''}`} aria-busy={!!loading} title={loading ? 'Ton wird geladen …' : undefined} onClick={onToggle} aria-label={playing ? 'Pause' : 'Vorlesen'}>
           <Icon name={playing ? 'pause' : 'play'} size={26} />
         </button>
         <button className="icon-btn" onClick={onNext} aria-label="Satz vor"><Icon name="nextChapter" /></button>

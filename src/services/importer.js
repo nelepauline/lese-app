@@ -29,7 +29,9 @@ export async function detectType(file) {
 }
 
 // Liest Typ, Titel, Autor, Kapitel und Cover aus einer Datei.
-export async function analyzeFile(file) {
+// onStep(name): meldet, was gerade passiert ('read' = Angaben lesen, 'save' = speichern)
+export async function analyzeFile(file, onStep) {
+  onStep?.('read')
   const type = await detectType(file)
   if (!type) throw new Error(`„${file.name}“ ist weder EPUB noch M4B.`)
   const info = type === 'epub' ? await readEpubInfo(file) : await readAudiobookInfo(file)
@@ -52,8 +54,8 @@ export const isMissingFile = b => b.fileStored === false && !b.remote
 
 // Datei an ein vorhandenes Buch ohne Datei hängen. Selbst bearbeitete
 // Angaben (Titel, Serie …) und das Cover bleiben erhalten.
-export async function attachFile(book, file, analyzed) {
-  const { type, meta, blob, cover, syncKey } = analyzed ?? await analyzeFile(file)
+export async function attachFile(book, file, analyzed, onStep) {
+  const { type, meta, blob, cover, syncKey } = analyzed ?? await analyzeFile(file, onStep)
   const hasCover = !!(await getCover(book.id))
   // Andere Datei als vorher (z. B. Storyteller-Version statt Original)? Dann die
   // gespeicherte Position als „aus der alten Datei“ kennzeichnen – der Reader
@@ -66,24 +68,25 @@ export async function attachFile(book, file, analyzed) {
   // fileKey: Fingerabdruck der Datei, die jetzt wirklich da ist (kann eine andere
   // sein als beim ersten Hinzufügen, z. B. die Storyteller-Version) – syncKey bleibt
   const updated = { ...book, type, fileKey: syncKey, fileName: file.name, size: file.size, syncKey: book.syncKey || syncKey, fileStored: true, source: 'local', archived: false, archivedAt: undefined, remoteOnly: false, remoteDevices: undefined, listOnly: false, hasMediaOverlay: !!meta?.hasMediaOverlay }
+  onStep?.('save')
   await storeDownload(updated, blob, hasCover ? null : cover)
   requestPersistentStorage()
   return updated
 }
 
 // askAttach(analyzed, books) → Buch ohne Datei, an das die Datei soll, oder null
-export async function importFile(file, askAttach) {
+export async function importFile(file, askAttach, onStep) {
   const existing = await listBooks()
   const dup = existing.find(b => b.fileName === file.name && b.size === file.size)
   if (dup && !isMissingFile(dup)) return { book: dup, duplicate: true }
-  if (dup) return { book: await attachFile(dup, file), attached: true }
+  if (dup) return { book: await attachFile(dup, file, null, onStep), attached: true }
 
-  const analyzed = await analyzeFile(file)
+  const analyzed = await analyzeFile(file, onStep)
   const { type, meta, blob, cover, syncKey } = analyzed
   // Gehört die Datei zu einem Buch, dessen Datei fehlt? (gleicher Fingerabdruck)
   const match = existing.find(b => isMissingFile(b) && b.syncKey && (b.syncKey === syncKey || b.fileKey === syncKey))
     ?? askAttach?.({ ...analyzed, fileName: file.name }, existing)
-  if (match) return { book: await attachFile(match, file, analyzed), attached: true }
+  if (match) return { book: await attachFile(match, file, analyzed, onStep), attached: true }
   const loaded = existing.find(b => b.fileKey === syncKey && !isMissingFile(b))
   if (loaded) return { book: loaded, duplicate: true }
   const book = {
@@ -101,6 +104,7 @@ export async function importFile(file, askAttach) {
     shelf: 'want',          // neue Bücher kommen immer zu „Will ich lesen“
     shelfAt: Date.now(),
   }
+  onStep?.('save')
   await addBook(book, blob, cover)
   requestPersistentStorage()
   return { book, duplicate: false }

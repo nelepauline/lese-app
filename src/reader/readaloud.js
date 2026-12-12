@@ -32,7 +32,7 @@ const resolveHref = (href, base) => {
 
 export const hasReadaloud = book => !!book?.sections?.some(s => s.mediaOverlay)
 
-export function createReadaloud(book, { onHighlight, onUnhighlight, onState, onSection, onError } = {}) {
+export function createReadaloud(book, { onHighlight, onUnhighlight, onState, onSection, onError, onLoading } = {}) {
   const audio = new Audio()
   audio.preload = 'auto'
   let unlocked = false
@@ -102,7 +102,8 @@ export function createReadaloud(book, { onHighlight, onUnhighlight, onState, onS
       if (old) URL.revokeObjectURL(old)
     })()
     switching = job
-    try { await job } finally { if (switching === job) switching = null }
+    onLoading?.(true)
+    try { await job } finally { if (switching === job) { switching = null; onLoading?.(false) } }
   }
 
   function highlight() {

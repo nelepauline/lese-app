@@ -13,7 +13,7 @@ const clock = s => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
 }
 
-export default function ListenView({ book, ra, playing, rate, sleep, chapter, sentence, fraction,
+export default function ListenView({ loading, book, ra, playing, rate, sleep, chapter, sentence, fraction,
   onToggle, onRate, onSleep, onChapters, onPrevChapter, onNextChapter, onText, onBack }) {
   const [panel, setPanel] = useState(null)        // 'rate' | 'sleep'
   const [time, setTime] = useState({ pos: 0, dur: 0 })
@@ -49,7 +49,7 @@ export default function ListenView({ book, ra, playing, rate, sleep, chapter, se
           {chapter && <p className="player-chapter">{chapter}</p>}
         </div>
 
-        {sentence && <p className="listen-sentence">{sentence}</p>}
+        {(loading || sentence) && <p className="listen-sentence" role={loading ? 'status' : undefined}>{loading ? 'Ton für dieses Kapitel wird geladen …' : sentence}</p>}
 
         <div className="player-scrub">
           <input type="range" className="slider" min="0" max={time.dur || 1} step="1" value={pos}
@@ -67,7 +67,7 @@ export default function ListenView({ book, ra, playing, rate, sleep, chapter, se
         <div className="player-controls">
           <button className="icon-btn" onClick={onPrevChapter} aria-label="Kapitelanfang / voriges Kapitel"><Icon name="prevChapter" size={24} /></button>
           <button className="icon-btn big" onClick={() => ra?.seekBy(-30)} aria-label="30 Sekunden zurück"><Icon name="back30" size={36} /></button>
-          <button className="play-btn" onClick={onToggle} aria-label={playing ? 'Pause' : 'Abspielen'}>
+          <button className={`play-btn ${loading ? 'is-loading' : ''}`} aria-busy={!!loading} onClick={onToggle} aria-label={playing ? 'Pause' : 'Abspielen'}>
             <Icon name={playing ? 'pause' : 'play'} size={34} />
           </button>
           <button className="icon-btn big" onClick={() => ra?.seekBy(30)} aria-label="30 Sekunden vor"><Icon name="fwd30" size={36} /></button>
