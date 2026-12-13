@@ -1250,3 +1250,10 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
   .progress-track.running i { width: 100%; opacity: .5; animation: none; }
   .is-loading::after { animation: none; }
 }
+
+/* „Was ist neu“ und „Neue Version bereit“ */
+.news-card { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; white-space: normal; }
+.news-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.4; }
+.version-card summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+.version-card summary .small { font-weight: 400; }
+.version-card > div { margin-top: 12px; }

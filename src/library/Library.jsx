@@ -1,6 +1,7 @@
 // Bibliothek: alle Bücher und Hörbücher mit Cover, Titel, Autor und Fortschritt.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { listBooks, getAllProgress, deleteBook, setArchived, setShelf, updateBook, unloadFile } from '../db/db.js'
+import NewsCard from '../components/NewsCard.jsx'
 import Progress from '../components/Progress.jsx'
 import { findMissingMatch } from '../services/mergeBooks.js'
 import { importFile, importListOnly, isMissingFile, attachFile, analyzeFile } from '../services/importer.js'
@@ -721,6 +722,7 @@ export default function Library() {
         </div>
       )}
 
+      {books && !busy && !selecting && <NewsCard isNew={books.length === 0} />}
       {busy && <Progress className="notice library-progress" {...busy} slowHint="Große Dateien brauchen etwas. Lass die App so lange offen." />}
       {done && !busy && <div className="notice" role="status" onClick={() => setDone(null)}>{done}</div>}
       {message && (

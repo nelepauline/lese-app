@@ -101,7 +101,8 @@ const SECTIONS = [
   },
   {
     title: 'Updates', icon: '✨', items: [
-      ['Neue Version', 'Nach einem Update die App ganz schließen (am iPhone nach oben wegwischen) und neu öffnen – falls nötig zweimal.'],
+      ['Neue Version', 'Neue Versionen lädt die App von selbst. Liegt eine bereit, steht in der Bibliothek „Neue Version bereit“ → „Neu starten“. Erscheint nichts: App ganz schließen (am iPhone nach oben wegwischen) und neu öffnen, falls nötig zweimal.'],
+      ['Was ist neu', 'Nach einem Update zeigt die Bibliothek kurz, was sich geändert hat. Mit „Verstanden“ verschwindet es. Nachlesen: Einstellungen ganz unten → „Version …“. Dort siehst du auch, ob alle Geräte dieselbe Version haben.'],
     ],
   },
 ]

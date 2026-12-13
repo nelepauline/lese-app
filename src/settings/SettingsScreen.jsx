@@ -8,6 +8,8 @@ import { useHardcover } from '../services/hardcover/hardcover.js'
 import { SyncSection, HardcoverSection, BackupSection } from '../library/SyncPanel.jsx'
 import { listBooks, dumpStore, requestPersistentStorage } from '../db/db.js'
 import { fileSize } from '../lib/format.js'
+import { NEWS, CURRENT, newsDate } from '../news.js'
+import { NewsList } from '../components/NewsCard.jsx'
 import PinDialog from '../components/PinDialog.jsx'
 import { usePrivate } from '../services/privateMode.js'
 
@@ -48,6 +50,11 @@ export default function SettingsScreen() {
       </section>
 
       <MoreSection />
+
+      <details className="stats-card version-card">
+        <summary>Version {CURRENT.version} <span className="muted small">vom {newsDate(CURRENT.date)}</span></summary>
+        <NewsList news={NEWS.slice(0, 5)} showVersion />
+      </details>
 
       <p className="muted small stats-foot">Darstellung, Farbschema und Sortierung findest du in der Bibliothek unter „Ansicht“,
         die Leseeinstellungen im Buch unter „Aa“.</p>

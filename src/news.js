@@ -1,0 +1,38 @@
+// „Was ist neu“: bei jedem Update oben einen Eintrag ergänzen (höchstens drei
+// kurze Punkte, so wie man es merkt – keine Technik). Der oberste Eintrag ist
+// zugleich die Version, die in den Einstellungen steht.
+export const NEWS = [
+  {
+    version: '1.3', date: '2026-12-12', items: [
+      'Nach einem Update siehst du hier kurz, was neu ist. Die Version steht in den Einstellungen ganz unten.',
+      'Ist eine neue Version geladen, erscheint in der Bibliothek ein Knopf „Neu starten“.',
+    ],
+  },
+  {
+    version: '1.2', date: '2026-12-12', items: [
+      'Beim Hinzufügen und Öffnen steht jetzt da, was gerade passiert.',
+      'Das „…“-Fenster beim Buch ist aufgeräumt: Häufiges oben, der Rest zum Aufklappen.',
+    ],
+  },
+  {
+    version: '1.1', date: '2026-12-11', items: [
+      'Steht ein Buch doppelt da: beim Buch „…“ → „Zusammenführen“.',
+      'Beim Hinzufügen fragt die App, ob die Datei zu einem Buch gehört, das schon da ist.',
+    ],
+  },
+]
+export const CURRENT = NEWS[0]
+
+const KEY = 'lese-app:news-seen'
+
+// Einträge seit der zuletzt gesehenen Version (beim allerersten Mal nur der neueste)
+export function unseenNews() {
+  let seen = null
+  try { seen = localStorage.getItem(KEY) } catch { return [] }
+  if (seen === CURRENT.version) return []
+  const i = NEWS.findIndex(n => n.version === seen)
+  return i < 0 ? [CURRENT] : NEWS.slice(0, i)
+}
+export const markNewsSeen = () => { try { localStorage.setItem(KEY, CURRENT.version) } catch { /* egal */ } }
+
+export const newsDate = d => new Date(d + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })
