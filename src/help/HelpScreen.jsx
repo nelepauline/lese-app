@@ -29,6 +29,8 @@ const SECTIONS = [
       ['Archivieren', 'Für gelesene Bücher: kommt ins Archiv, die Datei wird gelöscht (Speicher frei). Cover, Markierungen, Notizen und Statistik bleiben.'],
       ['Speicher freigeben', 'Auswahl → „Speicher freigeben“ (oder „…“ → „Speicher freigeben“): Datei löschen, das Buch bleibt in seinem Regal als „Nicht geladen“.'],
       ['Bearbeiten „…“', 'Oben rechts am Cover (Liste: in der Zeile). Oben: Regal, Buchpaar und „Speicher freigeben“. Darunter zum Aufklappen: „Titel, Cover und Serie ändern“, „Hardcover“ und „Löschen“. Ist ein Buch doppelt, steht das ganz oben.'],
+      ['Weiterlesen', 'Oben in der Bibliothek steht das Buch, das du zuletzt geöffnet hast (angefangen, nicht beendet). Antippen öffnet es an deiner Stelle – beim Buchpaar im zuletzt benutzten Format. Läuft das Hörbuch gerade im Mini-Player, wird die Karte ausgeblendet.'],
+      ['Leseecke', 'Mit einem dunklen Farbschema (z. B. Mokka) und „Ansicht“ → Regal wird die Bibliothek zur gemütlichen Leseecke.'],
       ['Zeichen am Cover', 'Oben links: 🎧 Hörbuch, 📖🎧 E-Book + Hörbuch (Buchpaar), Buch mit Schallwellen = Buch zum Mitlesen (Storyteller, mit eingebautem Ton). Blass und durchgestrichen = gibt es, ist aber auf diesem Gerät nicht geladen (z. B. beim Buchpaar nur das Hörbuch). Unten: „Nicht geladen“, „Auf Mac“ (liegt auf einem anderen Gerät) oder „Datei fehlt“.'],
       ['Buchpaar', 'E-Book und Hörbuch desselben Buchs verbinden („…“ → Buchpaar). Sie erscheinen als ein Cover und du kannst kapitelgenau zwischen Lesen und Hören wechseln.'],
     ],

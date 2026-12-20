@@ -411,15 +411,18 @@ export default function Library() {
     setSelected(s => { const n = new Set(s); n.has(book.id) ? n.delete(book.id) : n.add(book.id); return n })
   }
 
+  // Buchpaar: das zuletzt benutzte Format (wenn dessen Datei da ist)
+  function formatToOpen(book) {
+    if (!book.partner) return book
+    const a = book.partner, { partner: _p, epubLastOpenedAt, ...epub } = book
+    const epubUsable = !isMissingFile(epub), audioUsable = !isMissingFile(a)
+    const preferAudio = audioUsable && (!epubUsable || (a.lastOpenedAt || 0) > (epubLastOpenedAt || 0))
+    return preferAudio ? a : epub
+  }
+
   async function open(book) {
     if (selecting) { toggleSelect(book); return }
-    // Buchpaar: das zuletzt benutzte Format öffnen (wenn dessen Datei da ist)
-    if (book.partner) {
-      const a = book.partner, { partner: _p, epubLastOpenedAt, ...epub } = book
-      const epubUsable = !isMissingFile(epub), audioUsable = !isMissingFile(a)
-      const preferAudio = audioUsable && (!epubUsable || (a.lastOpenedAt || 0) > (epubLastOpenedAt || 0))
-      book = preferAudio ? a : epub
-    }
+    book = formatToOpen(book)
     if (isMissingFile(book)) {
       setAttachFor(book)
       attachInput.current.click()
@@ -502,6 +505,31 @@ export default function Library() {
   const progressOf = book => {
     const a = progress[book.id], b = book.partner && progress[book.partner.id]
     return !b ? a : !a ? b : ((b.updatedAt ?? 0) > (a.updatedAt ?? 0) ? b : a)
+  }
+
+  // „Weiterlesen“: das zuletzt geöffnete, angefangene Buch (nicht im Archiv, nicht beendet)
+  const lastUsed = b => Math.max(b.lastOpenedAt || 0, progressOf(b)?.updatedAt || 0)
+  const continueBook = (books ?? [])
+    .filter(b => !b.archived && isReading(b))
+    .sort((a, b) => lastUsed(b) - lastUsed(a))[0]
+  const playingNow = continueBook && audio.book && [continueBook.id, continueBook.partner?.id].includes(audio.book.id)
+
+  function renderContinue(book) {
+    const target = formatToOpen(book)
+    const p = progressOf(book)
+    const listen = target.type === 'audiobook'
+    return (
+      <button className="continue-card" onClick={() => open(book)}>
+        <div className="continue-cover"><Cover book={target} /></div>
+        <div className="continue-text">
+          <span className="continue-label">{listen ? 'Weiterhören' : 'Weiterlesen'}</span>
+          <span className="continue-title">{book.title}</span>
+          <span className="continue-where">{[p?.chapter, percent(p?.fraction ?? 0)].filter(Boolean).join(' · ')}</span>
+          <span className="progress-bar"><span style={{ width: `${(p?.fraction ?? 0) * 100}%` }} /></span>
+        </div>
+        <Icon name="chevron" size={18} />
+      </button>
+    )
   }
 
   function renderBook(book) {
@@ -704,6 +732,8 @@ export default function Library() {
         <input ref={fileInput} type="file" multiple hidden onChange={onFiles} />
         <input ref={attachInput} type="file" hidden onChange={onAttach} />
       </header>
+
+      {continueBook && !playingNow && !selecting && !busy && renderContinue(continueBook)}
 
       {books?.length > 0 && (
         <div className="library-tools">

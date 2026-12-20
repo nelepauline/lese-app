@@ -3,6 +3,12 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.4', date: '2026-12-20', items: [
+      'Neues Aussehen: Titel in Buchschrift, oben in der Bibliothek die Karte „Weiterlesen“ mit deinem aktuellen Buch.',
+      'In den dunklen Farbschemen wird die Bibliothek zur gemütlichen Leseecke: warmes Licht oben, Holzbretter im Regal.',
+    ],
+  },
+  {
     version: '1.3', date: '2026-12-12', items: [
       'Nach einem Update siehst du hier kurz, was neu ist. Die Version steht in den Einstellungen ganz unten.',
       'Ist eine neue Version geladen, erscheint in der Bibliothek ein Knopf „Neu starten“.',
