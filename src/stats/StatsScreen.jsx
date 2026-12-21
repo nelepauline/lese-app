@@ -11,6 +11,7 @@ import { useSyncState } from '../services/sync/sync.js'
 import { usePrivate } from '../services/privateMode.js'
 import Cover from '../components/Cover.jsx'
 import Sheet from '../components/Sheet.jsx'
+import Plant from '../library/Plant.jsx'
 import ReadSheet from '../library/ReadSheet.jsx'
 
 
@@ -347,6 +348,7 @@ function BookHistory({ sessions, allSessions, totals, goalSec }) {
 }
 
 // ---- Monatskalender mit Covern: an welchen Tagen welches Buch ----
+// Jede Woche ist ein Regalbrett: die Bücher stehen auf ihrem Tag, die Zahl steht auf der Brettkante.
 // Buchpaare (E-Book + Hörbuch) zählen als ein Buch.
 function useBookGroups() {
   const [books, setBooks] = useState([])
@@ -400,6 +402,8 @@ function MonthCovers({ sessions, days: dayTotals, goalSec }) {
   const lead = (first.getDay() + 6) % 7
   const count = Math.round((nextMonth - first) / 864e5)
   const cells = [...Array(lead).fill(null), ...Array.from({ length: count }, (_, i) => addDays(first, i))]
+  while (cells.length % 7) cells.push(null)
+  const weeks = Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7))
   const todayKey = dayKey()
   // nur Bücher, in denen an dem Tag mindestens so lange gelesen wurde wie das Tagesziel
   const entries = k => [...(days.get(k)?.values() ?? [])].filter(e => e.read + e.listen >= goalSec)
@@ -417,27 +421,29 @@ function MonthCovers({ sessions, days: dayTotals, goalSec }) {
           <button className="icon-btn small" onClick={() => setOffset(o => Math.min(0, o + 1))} disabled={offset === 0} aria-label="Nächster Monat"><Icon name="back" size={16} style={{ transform: 'scaleX(-1)' }} /></button>
         </div>
       </div>
-      <div className="month-grid">
-        {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => <span key={d} className="month-wd">{d}</span>)}
-        {cells.map((d, i) => {
-          if (!d) return <span key={'x' + i} />
-          const k = dayKey(d), list = entries(k)
-          const sec = total(dayTotals[k])
-          const state = sec >= goalSec ? 'goal' : 'none'
+      <div className="month-shelf">
+        <div className="month-week month-wds" aria-hidden="true">{DAY_NAMES.map(d => <span key={d}>{d}</span>)}</div>
+        {weeks.map((week, w) => {
+          const filled = week.map(d => {
+            const k = d && dayKey(d)
+            const goal = !!d && total(dayTotals[k]) >= goalSec
+            return { d, k, goal, list: goal ? entries(k) : [] }
+          })
+          const hasBooks = filled.some(x => x.list.length)
           return (
-            <button key={k} className={`month-day ${state} ${k === todayKey ? 'today' : ''} ${list.length ? 'has' : ''}`}
-              disabled={!list.length} onClick={() => setOpenDay(k)}
-              aria-label={`${d.getDate()}.${list.length ? ': ' + list.map(e => e.book.title).join(', ') : ''}`}>
-              {/* Cover nur an Tagen, an denen das Tagesziel erreicht wurde: eines füllt den Tag, mehrere stehen nebeneinander */}
-              {state === 'goal' && list.length > 0 && (
-                <span className={`month-covers ${list.length > 1 ? 'many' : ''}`}>
-                  {list.slice(0, 4).map(e => (
-                    <span key={e.book.id} className="month-cover"><Cover book={e.book} /></span>
-                  ))}
-                </span>
-              )}
-              <span className="month-num">{d.getDate()}</span>
-            </button>
+            <div key={w} className={`month-week ${hasBooks ? 'has-books' : ''}`}>
+              {filled.map(({ d, k, goal, list }, i) => (
+                <button key={i} className={`month-day ${k === todayKey ? 'today' : ''}`} disabled={!list.length} onClick={() => setOpenDay(k)}
+                  aria-label={d ? `${d.getDate()}.${list.length ? ': ' + list.map(e => e.book.title).join(', ') : goal ? ': Ziel erreicht' : ''}` : undefined} aria-hidden={!d}>
+                  <span className={`month-books ${list.length > 2 ? 'many' : list.length === 2 ? 'two' : ''}`}>
+                    {/* ab drei Büchern überlappen sie – das meistgelesene steht vorn */}
+                    {list.slice(0, 4).reverse().map(e => <span key={e.book.id} className="month-book-cover"><Cover book={e.book} /></span>)}
+                    {goal && !list.length && <i className="month-dot" />}
+                  </span>
+                  <span className="month-num">{d && <span>{d.getDate()}</span>}</span>
+                </button>
+              ))}
+            </div>
           )
         })}
       </div>
@@ -461,11 +467,14 @@ function MonthCovers({ sessions, days: dayTotals, goalSec }) {
   )
 }
 
-// ---- „Gelesen“ (nur selbst als gelesen markierte): die Bücher eines Jahres im Holzregal ----
+// ---- „Gelesen“ (nur selbst als gelesen markierte): ein Bücherschrank mit einem Fach pro Monat ----
+const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
+
 function ReadShelf({ showPrivate }) {
   const thisYear = new Date().getFullYear()
   const [year, setYear] = useState(thisYear)
-  const [open, setOpen] = useState(null)
+  const [open, setOpen] = useState(null)       // Buch: Übersicht der Markierungen
+  const [month, setMonth] = useState(null)     // Fach mit mehreren Büchern: Liste
   const [data, setData] = useState(null)
   const { dataVersion } = useSyncState()
   useEffect(() => {
@@ -489,8 +498,7 @@ function ReadShelf({ showPrivate }) {
   if (!data) return null
   const inYear = data.filter(x => new Date(x.at).getFullYear() === year).sort((a, b) => a.at - b.at)
   const minYear = Math.min(thisYear, ...data.map(x => new Date(x.at).getFullYear()))
-  const perRow = innerWidth >= 640 ? 9 : 5
-  const rows = Array.from({ length: Math.ceil(inYear.length / perRow) }, (_, i) => inYear.slice(i * perRow, (i + 1) * perRow))
+  const months = MONTHS.map((_, m) => inYear.filter(x => new Date(x.at).getMonth() === m))
   // Datei auf diesem Gerät? (beim Buchpaar reicht eines von beiden)
   const local = open && [open, open.partner].find(b => b && b.fileStored !== false)
 
@@ -506,20 +514,36 @@ function ReadShelf({ showPrivate }) {
           <span className="read-count">{inYear.length}</span>
         </div>
       </div>
-      {rows.map((row, i) => (
-        <div key={i} className="read-row">
-          <div className="read-row-books" style={{ '--n': perRow }}>
-            {row.map(x => (
-              <button key={x.book.id} onClick={() => setOpen(x.book)} title={x.book.title}
-                aria-label={`${x.book.title}, gelesen am ${new Date(x.at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`}>
-                <Cover book={x.book} />
-              </button>
+      <div className="bookcase">
+        {months.map((list, m) => (
+          <button key={m} className="bookcase-box" disabled={!list.length}
+            onClick={() => list.length === 1 ? setOpen(list[0].book) : setMonth(m)}
+            aria-label={`${MONTHS[m]}: ${list.length ? list.map(x => x.book.title).join(', ') : 'keine Bücher'}`}>
+            <span className="bookcase-books">
+              {list.length
+                ? list.map(x => <span key={x.book.id} className="bookcase-book"><Cover book={x.book} /></span>)
+                : <span className="bookcase-plant" aria-hidden="true"><Plant seed={year * 12 + m * 7} /></span>}
+            </span>
+            <span className="bookcase-label">{MONTHS[m]}</span>
+          </button>
+        ))}
+      </div>
+      <p className="muted small">{inYear.length ? 'Fach antippen: deine Bücher und Markierungen' : 'Noch kein Buch als gelesen markiert. Das geht in der Bibliothek beim Buch über „…“ → „Gelesen“.'}</p>
+      {month != null && !open && (
+        <Sheet title={`${MONTHS[month]} ${year}`} onClose={() => setMonth(null)}>
+          <ul className="day-books">
+            {months[month].map(x => (
+              <li key={x.book.id}>
+                <button className="month-book" onClick={() => setOpen(x.book)}>
+                  <span className="day-cover"><Cover book={x.book} /></span>
+                  <span className="day-info"><b>{x.book.title}</b><span className="muted small">{x.book.author}</span></span>
+                  <span className="muted small">{new Date(x.at).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}</span>
+                </button>
+              </li>
             ))}
-          </div>
-          <div className="read-board" aria-hidden="true" />
-        </div>
-      ))}
-      <p className="muted small">{inYear.length ? 'Buch antippen: deine Markierungen' : 'Noch kein Buch als gelesen markiert. Das geht in der Bibliothek beim Buch über „…“ → „Gelesen“.'}</p>
+          </ul>
+        </Sheet>
+      )}
       {open && (
         <ReadSheet book={open} loaded={!!local} onClose={() => setOpen(null)}
           onOpen={local ? () => navigate(local.type === 'audiobook' ? `/listen/${local.id}` : `/read/${local.id}`) : null} />

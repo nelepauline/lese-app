@@ -3,6 +3,12 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.6', date: '2026-12-21', items: [
+      'Deine gelesenen Bücher stehen in der Statistik jetzt in einem Bücherschrank, mit einem Fach pro Monat.',
+      'Der Monatskalender ist jetzt ein Regal: Jede Woche ist ein Brett, darauf stehen die Bücher, die du an dem Tag gelesen hast.',
+    ],
+  },
+  {
     version: '1.5', date: '2026-12-21', items: [
       'Aus „Archiv“ wird „Gelesen“ und gilt auf allen Geräten. Die Datei löschst du auf jedem Gerät selbst mit „Speicher freigeben“.',
       'Ein gelesenes Buch antippen zeigt alle deine Markierungen und Notizen, auch ohne Datei.',

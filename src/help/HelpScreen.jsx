@@ -88,7 +88,8 @@ const SECTIONS = [
   {
     title: 'Statistik', icon: '📊', items: [
       ['Deine Lesezeit', 'Flammen-Knopf in der Bibliothek: heute und Tage in Folge, der Monat mit Covern, diese Woche und deine Bücher. „Mehr Zahlen“ aufklappen für Uhrzeiten, die letzten 18 Wochen, Summen und Lesetempo.'],
-      ['Gelesen-Regal', 'Ganz unten stehen die Bücher, die du selbst als gelesen markiert hast. Antippen zeigt deine Markierungen.'],
+      ['Monats-Regal', 'Jede Woche ist ein Brett. Auf jedem Tag mit erreichtem Tagesziel stehen die Bücher, die du gelesen oder gehört hast. Tag antippen zeigt die Zeiten. Ein Punkt heißt: Ziel erreicht, aber mit keinem Buch allein.'],
+      ['Bücherschrank', 'Ganz unten stehen die Bücher, die du selbst als gelesen markiert hast, mit einem Fach pro Monat. Fach antippen zeigt deine Bücher und Markierungen. In leeren Monaten steht eine Pflanze.'],
       ['Tagesziel', 'In den Einstellungen änderbar. Ein Tag zählt für den Streak, wenn du so lange gelesen oder gehört hast. Tage und Bücher unter dem Ziel erscheinen nicht in den Ansichten der Statistik; in den Summen unter „Mehr Zahlen“ zählt jede Minute.'],
       ['Lesetempo', 'Wird beim Umblättern gemessen (Seiten pro Stunde) – steht bei „Zahlen“.'],
       ['Alle Geräte', 'Die Lesezeit aller Geräte wird zusammengezählt.'],

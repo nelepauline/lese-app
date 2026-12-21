@@ -881,20 +881,6 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 
 .cal-gap { width: 10px; }
 
-/* ===== Monatskalender mit Covern (Cover nebeneinander, nichts verdeckt) ===== */
-.month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
-.month-wd { text-align: center; font-size: 11px; color: var(--muted); padding-bottom: 2px; }
-.month-day {
-  position: relative; aspect-ratio: 2 / 3; border: 0; padding: 0; border-radius: 6px;
-  color: var(--fg); overflow: hidden; display: flex; flex-direction: column;
-}
-.month-day.none { background: none; color: var(--muted); }
-.month-day.goal { background: color-mix(in srgb, var(--accent) 32%, var(--surface)); }
-.month-day:disabled { cursor: default; opacity: 1; }
-.month-day.today::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: inherit; }
-.month-cover .cover-placeholder { padding: 1px; gap: 0; }
-.month-cover .cover-title { font-size: 5px; }
-.month-cover .cover-author { display: none; }
 .day-books { list-style: none; margin: 0; padding: 0 16px 8px; display: flex; flex-direction: column; gap: 10px; }
 .day-books li { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; }
 .day-cover { width: 44px; aspect-ratio: 2 / 3; }
@@ -1285,15 +1271,39 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .today-streak b { font-family: var(--font-book); font-weight: 500; font-size: 19px; }
 .stats .week-chart + .legend { margin-top: 6px; }
 .week-label.today { color: var(--accent); font-weight: 600; }
-.month-num {
-  position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); z-index: 1; min-width: 18px; padding: 1px 4px;
-  border-radius: 6px; font-size: 11px; line-height: 1.3; font-variant-numeric: tabular-nums; text-align: center;
+/* Monatskalender: jede Woche ein Regalbrett */
+.month-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 0 4px; margin-top: 8px; position: relative; }
+.month-wds { margin: 0; font-size: 11px; color: var(--muted); text-align: center; }
+.month-week:not(.month-wds) { border-radius: 0 0 3px 3px; background: linear-gradient(var(--shelf-top) 0 18px, var(--shelf-front) 18px) bottom / 100% 22px no-repeat; padding-bottom: 4px; }
+.month-week:not(.month-wds)::after { content: ''; position: absolute; left: 4px; right: 4px; bottom: -5px; height: 5px; background: linear-gradient(rgba(40, 25, 10, .16), transparent); pointer-events: none; }
+.month-day { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; padding: 0; border: 0; background: none; color: inherit; }
+.month-day:disabled { cursor: default; opacity: 1; }
+.month-books { display: flex; align-items: flex-end; justify-content: center; height: 6px; padding: 0 2px; }
+.has-books .month-books { height: 62px; }
+.month-book-cover { flex: 0 0 38px; }
+.month-books.many .month-book-cover { flex: 0 1 28px; min-width: 0; }
+.month-books.many .month-book-cover:last-child { flex-shrink: 0; }
+.month-book-cover .cover { display: block; width: 38px; height: 57px; aspect-ratio: auto; object-fit: cover; border-radius: 2px 2px 0 0; box-shadow: -1px 0 3px rgba(0, 0, 0, .3); }
+.month-books.many .cover { width: 28px; height: 42px; }
+.month-book-cover .cover-placeholder { padding: 2px; }
+.month-book-cover .cover-title { font-size: 6px; }
+.month-book-cover .cover-author { display: none; }
+.month-books.two { gap: 1px; padding: 0; }
+.month-books.two .month-book-cover { flex-basis: 23px; }
+.month-books.two .cover { width: 23px; height: 35px; }
+.month-dot { width: 6px; height: 6px; border-radius: 50%; margin-bottom: 4px; background: var(--accent); }
+.month-num { height: 18px; display: grid; place-items: center; font-size: 11px; font-variant-numeric: tabular-nums; color: #3f2a18; }
+[data-theme="dark"] .month-num { color: #fff3e2; }
+.month-day.today .month-num > span { min-width: 20px; padding: 0 5px; border-radius: 8px; line-height: 15px; font-weight: 600; text-align: center; background: var(--accent); color: var(--accent-fg); }
+@media (min-width: 640px) {
+  .has-books .month-books { height: 94px; }
+  .month-book-cover { flex-basis: 58px; }
+  .month-book-cover .cover { width: 58px; height: 87px; }
+  .month-books.two .month-book-cover { flex-basis: 40px; }
+  .month-books.two .cover { width: 40px; height: 60px; }
+  .month-books.many .month-book-cover { flex-basis: 42px; }
+  .month-books.many .cover { width: 42px; height: 63px; }
 }
-.month-day.has .month-num { background: rgba(0, 0, 0, .6); color: #fff; }
-.month-covers { position: absolute; inset: 0; display: grid; }
-.month-covers.many { grid-template-columns: 1fr 1fr; align-content: center; gap: 1px; }
-.month-cover { min-width: 0; aspect-ratio: 2 / 3; overflow: hidden; }
-.month-cover .cover { width: 100%; height: 100%; object-fit: cover; border-radius: 0; box-shadow: none; }
 .top-books li { display: flex; align-items: center; gap: 12px; }
 .top-book-cover { width: 38px; aspect-ratio: 2 / 3; flex-shrink: 0; }
 .top-book-cover .cover-placeholder { padding: 2px; }
@@ -1309,13 +1319,32 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .stats-more > summary svg { color: var(--muted); transform: rotate(90deg); transition: transform .15s; }
 .stats-more[open] > summary svg { transform: rotate(-90deg); }
 .stats-more .stats-card { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 16px 0 0; margin: 16px 0 0; background: none; }
-.read-row { margin-top: 12px; }
-.read-row-books { display: flex; justify-content: center; align-items: flex-end; gap: 8px; padding: 0 8px; }
-.read-row-books button { width: calc((100% - (var(--n) - 1) * 8px) / var(--n)); aspect-ratio: 2 / 3; padding: 0; border: 0; background: none; }
-.read-row-books .cover { width: 100%; height: 100%; object-fit: cover; border-radius: 2px 2px 0 0; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); }
-.read-row-books .cover-placeholder { padding: 4px; }
-.read-row-books .cover-title { font-size: 8px; }
-.read-row-books .cover-author { display: none; }
-.read-board { height: 12px; border-radius: 2px; background: linear-gradient(var(--shelf-top) 0 4px, var(--shelf-front) 4px); box-shadow: 0 6px 10px -5px rgba(40, 25, 10, .35); }
+.bookcase {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 7px;
+  background: var(--shelf-front); border-radius: 8px; box-shadow: 0 8px 14px -8px rgba(40, 25, 10, .45);
+}
+.bookcase-box { display: block; padding: 0; border: 0; border-radius: 2px; overflow: hidden; color: inherit; background: color-mix(in srgb, var(--shelf-top) 28%, var(--bg)); }
+.bookcase-box:disabled { cursor: default; opacity: 1; }
+.bookcase-books { display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 66px; padding: 0 6px; }
+/* bei vielen Büchern rücken sie zusammen und überlappen */
+.bookcase-book { flex: 0 1 28px; min-width: 0; height: 42px; }
+.bookcase-book:last-child { flex-shrink: 0; }
+.bookcase-book .cover { display: block; width: 28px; height: 42px; aspect-ratio: auto; object-fit: cover; border-radius: 2px 2px 0 0; box-shadow: -1px 0 3px rgba(0, 0, 0, .3); }
+.bookcase-book .cover-placeholder { padding: 2px; }
+.bookcase-book .cover-title { font-size: 5px; }
+.bookcase-book .cover-author { display: none; }
+.bookcase-plant { height: 48px; display: flex; align-items: flex-end; }
+.bookcase-plant .plant { width: auto; height: 48px; }
+.bookcase-label { display: block; padding: 2px 0; font-size: 12px; text-align: center; background: var(--shelf-top); color: #3f2a18; }
+[data-theme="dark"] .bookcase-label { color: #fff3e2; }
+[data-theme="dark"] .bookcase-box { background: color-mix(in srgb, var(--shelf-front) 25%, var(--bg)); }
+@media (min-width: 640px) {
+  .bookcase { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .bookcase-books { height: 92px; }
+  .bookcase-book { flex-basis: 42px; height: 63px; }
+  .bookcase-book .cover { width: 42px; height: 63px; }
+  .bookcase-plant, .bookcase-plant .plant { height: 64px; }
+}
+.day-books .month-book { grid-column: 1 / -1; display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: inherit; text-align: left; }
 .read-shelf > p { margin: 14px 0 0; }
 .finished-num { font-size: 40px; font-weight: 700; line-height: 1; color: var(--accent); letter-spacing: -.02em; margin: 2px 0; }
