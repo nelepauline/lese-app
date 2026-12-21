@@ -112,22 +112,31 @@ export async function removeDownload(id) {
   await tx.done
 }
 
-// Archivieren: Datei löschen (Speicher frei), alles andere bleibt –
-// Cover, Position, Lesezeichen, Markierungen, Bilder, Statistik.
-export async function setArchived(id, archived) {
-  const d = await db()
-  const tx = d.transaction(['books', 'files'], 'readwrite')
-  const book = await tx.objectStore('books').get(id)
-  if (archived) tx.objectStore('files').delete(id)
-  if (book) tx.objectStore('books').put({
-    ...book, archived, archivedAt: archived ? Date.now() : undefined,
-    ...(archived ? { fileStored: false } : {}),
-  })
-  await tx.done
+// Als gelesen markieren (gilt über den Abgleich auf allen Geräten). Die Datei
+// bleibt, bis man auf dem jeweiligen Gerät „Speicher freigeben“ wählt.
+//   read = gelesen ja/nein, readDate = wann beendet, readChangedAt = letzte Änderung
+export async function setRead(id, read) {
+  const book = await getBook(id)
+  if (!book) return
+  const now = Date.now()
+  await updateBook(id, { read, readDate: read ? (book.readDate ?? book.finishedAt ?? now) : undefined, readChangedAt: now })
 }
 
-// Datei vom Gerät löschen, Buch bleibt im Regal ("Nicht geladen") – anders als
-// Archivieren bleibt es in seinem Regal. Später einfach die Datei wieder auswählen.
+// Früher gab es ein „Archiv“ (nur auf einem Gerät, Datei gelöscht) → „Gelesen“
+export async function migrateArchive() {
+  for (const b of await listBooks()) {
+    if (!b.archived) continue
+    const at = b.archivedAt ?? Date.now()
+    await updateBook(b.id, {
+      archived: false, archivedAt: undefined,
+      ...(b.fileStored === false && !b.remote && !b.remoteOnly ? { listOnly: true } : {}),
+      ...(b.readChangedAt ? {} : { read: true, readDate: b.finishedAt ?? at, readChangedAt: at }),
+    })
+  }
+}
+
+// Datei vom Gerät löschen, Buch bleibt im Regal ("Nicht geladen") – es
+// bleibt in seinem Regal. Später einfach die Datei wieder auswählen.
 export async function unloadFile(id) {
   const d = await db()
   const tx = d.transaction(['books', 'files'], 'readwrite')
@@ -137,7 +146,7 @@ export async function unloadFile(id) {
   await tx.done
 }
 
-// Regal: 'reading' (Lese ich) | 'want' (Will ich lesen); Archiv = archived
+// Regal: 'reading' (Lese ich) | 'want' (Will ich lesen); „Gelesen“ = read
 export async function setShelf(id, shelf) {
   await updateBook(id, { shelf, shelfAt: Date.now() })
 }

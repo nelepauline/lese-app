@@ -9,7 +9,7 @@ import { useHardcover, linkOf, unlinkBook } from '../services/hardcover/hardcove
 import { duplicatesOf, mergeBooks } from '../services/mergeBooks.js'
 import { partnerOf, pairBooks, unpair, pairCandidates } from '../services/pairing.js'
 
-export default function EditBook({ book, allSeries, allAuthors, cloudName, onClose, onSaved, onDelete, onRemoveDownload, onArchive, onUnload, shelves = [], shelf, onMove, canPrivate }) {
+export default function EditBook({ book, allSeries, allAuthors, cloudName, onClose, onSaved, onDelete, onRemoveDownload, onUnload, shelves = [], shelf, onMove, canPrivate }) {
   const [form, setForm] = useState({
     title: book.title ?? '',
     author: book.author ?? '',
@@ -99,9 +99,7 @@ export default function EditBook({ book, allSeries, allAuthors, cloudName, onClo
                 <button type="button" key={key} className={shelf === key ? 'active' : ''} onClick={() => shelf !== key && onMove(key)}>{label}</button>
               ))}
             </div>
-            {shelf === 'archive'
-              ? <p className="muted small">Zum Lesen die Datei über „Hinzufügen“ wieder auswählen – sie wird automatisch zugeordnet.</p>
-              : <p className="muted small">Archiv löscht nur die Datei (Speicher frei) – Markierungen, Notizen und Statistik bleiben.</p>}
+            <p className="muted small">„Gelesen“ gilt auf allen deinen Geräten. Die Datei bleibt, bis du den Speicher freigibst.</p>
           </>
         )}
 

@@ -1,6 +1,6 @@
 // Bibliothek: alle Bücher und Hörbücher mit Cover, Titel, Autor und Fortschritt.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { listBooks, getAllProgress, deleteBook, setArchived, setShelf, updateBook, unloadFile } from '../db/db.js'
+import { listBooks, getAllProgress, deleteBook, setRead, setShelf, updateBook, unloadFile } from '../db/db.js'
 import NewsCard from '../components/NewsCard.jsx'
 import Progress from '../components/Progress.jsx'
 import { findMissingMatch } from '../services/mergeBooks.js'
@@ -10,10 +10,11 @@ import { percent, fileSize } from '../lib/format.js'
 import { useAudio } from '../player/AudioProvider.jsx'
 import Cover from '../components/Cover.jsx'
 import Icon from '../components/Icon.jsx'
-import { useSyncState, noteBookRemoved } from '../services/sync/sync.js'
+import { useSyncState, noteBookRemoved, scheduleSync } from '../services/sync/sync.js'
 import CloudPanel from './CloudPanel.jsx'
 import { useCloudState, download, removeDownload, signIn, clearError, PROVIDER_NAME } from '../services/cloud/cloudLibrary.js'
 import EditBook from './EditBook.jsx'
+import ReadSheet from './ReadSheet.jsx'
 import PinDialog from '../components/PinDialog.jsx'
 import { usePrivate, visibleInMode, lock } from '../services/privateMode.js'
 import Lights, { isLightsSeason } from './Lights.jsx'
@@ -27,9 +28,10 @@ const PLANT_SALT = Math.floor(Math.random() * 1e9)
 import { useStats } from '../services/stats.js'
 import { seriesLabel, seriesNumber, bandLabel } from '../services/bookMeta.js'
 
-// Regale (Reiter oben). Archiv erscheint nur, wenn etwas drin ist.
-export const SHELVES = [['reading', 'Lese ich'], ['want', 'Will ich lesen'], ['archive', 'Archiv']]
-export const shelfOf = b => b.archived ? 'archive' : b.shelf === 'want' ? 'want' : 'reading'
+// Regale (Reiter oben). „Gelesen“ erscheint nur, wenn etwas drin ist.
+// (Der Schlüssel heißt aus alten Zeiten 'archive' – so bleiben gespeicherte Ansichten gültig.)
+export const SHELVES = [['reading', 'Lese ich'], ['want', 'Will ich lesen'], ['archive', 'Gelesen']]
+export const shelfOf = b => b.read ? 'archive' : b.shelf === 'want' ? 'want' : 'reading'
 
 export const FILTERS = [
   ['all', 'Alle'],
@@ -66,7 +68,7 @@ export const WOODS = {
 }
 const VIEW_KEY = 'lib-view'
 const ALT_VIEW_KEY = 'lib-view-alt'   // eigene Ansicht im privaten Regal
-// Jeder Reiter (Lese ich / Will ich lesen / Archiv) hat seine eigene Ansicht
+// Jeder Reiter (Lese ich / Will ich lesen / Gelesen) hat seine eigene Ansicht
 const VIEW_TABS = ['reading', 'want', 'archive']
 function normalizeView(raw) {
   const v = { layout: 'grid', size: 'medium', ...(raw ?? {}) }
@@ -98,8 +100,7 @@ export const GROUPS = [['none', 'Keine'], ['author', 'Autor/in'], ['series', 'Se
 export const GROUP_SORTS = [['reading', 'Lese gerade'], ['recent', 'Zuletzt gelesen'], ['name', 'A–Z'], ['count', 'Anzahl']]
 
 // Hinweis auf dem Cover, wenn die Datei nicht auf diesem Gerät ist
-const missingLabel = b => b.archived ? 'Archiv'
-  : b.remoteOnly ? `Auf ${(b.remoteDevices ?? []).join(', ') || 'anderem Gerät'}`
+const missingLabel = b => b.remoteOnly ? `Auf ${(b.remoteDevices ?? []).join(', ') || 'anderem Gerät'}`
   : b.listOnly ? 'Nicht geladen' : 'Datei fehlt'
 
 // Format oben links: 🎧 Hörbuch, 📖🎧 E-Book + Hörbuch (Buchpaar), Buch mit Schallwellen =
@@ -160,11 +161,12 @@ export default function Library() {
   const stats = useStats()
   const [showCloud, setShowCloud] = useState(false)
   const [editing, setEditing] = useState(null)
+  const [readBook, setReadBook] = useState(null)   // gelesenes Buch: Übersicht der Markierungen
   const [viewsByMode, setViewsByMode] = useState(() => ({ normal: loadViews(), alt: loadViews(ALT_VIEW_KEY) }))
   const mode = priv.unlocked ? 'alt' : 'normal'
   const views = viewsByMode[mode]
-  // Ansicht des aktuellen Reiters (Archiv nur, wenn es Bücher darin gibt)
-  const viewKey = !VIEW_TABS.includes(tab) || (tab === 'archive' && !(books ?? []).some(b => b.archived)) ? 'reading' : tab
+  // Ansicht des aktuellen Reiters (Gelesen nur, wenn es Bücher darin gibt)
+  const viewKey = !VIEW_TABS.includes(tab) || (tab === 'archive' && !(books ?? []).some(b => b.read)) ? 'reading' : tab
   const view = views[viewKey] ?? views.reading
   const sort = view.sort
   const [plantTaps, setPlantTaps] = useState({})   // Antippen tauscht die Pflanze
@@ -271,7 +273,7 @@ export default function Library() {
   async function onDelete(book) {
     if (book.remoteOnly) {
       if (!confirm(`„${book.title}“ auf diesem Gerät nicht mehr anzeigen? Auf ${(book.remoteDevices ?? []).join(', ') || 'dem anderen Gerät'} bleibt es.`)) return
-    } else if (!confirm(`„${book.title}“ ganz löschen? Markierungen, Notizen und Bilder dieses Buchs gehen verloren (deine Lese-Statistik bleibt). Tipp: „Archivieren“ gibt den Speicher frei und behält alles.`)) return
+    } else if (!confirm(`„${book.title}“ ganz löschen? Markierungen, Notizen und Bilder dieses Buchs gehen verloren (deine Lese-Statistik bleibt). Tipp: „Speicher freigeben“ löscht nur die Datei und behält alles.`)) return
     if (audio.book?.id === book.id) audio.close()
     noteBookRemoved(book)
     await deleteBook(book.id)
@@ -287,16 +289,15 @@ export default function Library() {
       refresh()
       return true
     }
-    if (target === 'archive') {
-      const n = list.length
-      if (!confirm(`${n === 1 ? `„${list[0].title}“` : `${n} Bücher`} archivieren? Die Dateien werden vom Gerät gelöscht (Speicher frei). Cover, Position, Markierungen, Notizen und Statistik bleiben.`)) return false
-      for (const b of all) { if (audio.book?.id === b.id) audio.close(); await setArchived(b.id, true) }
-    } else {
-      for (const b of all) {
-        if (b.archived) await setArchived(b.id, false)
+    for (const b of all) {
+      if (target === 'archive') await setRead(b.id, true)
+      else {
+        if (b.read) await setRead(b.id, false)
         await setShelf(b.id, target)
       }
     }
+    scheduleSync(2000)   // gilt auf allen Geräten
+    if (target === 'archive') setDone(list.length === 1 ? `„${list[0].title}“ ist als gelesen markiert.` : `${list.length} Bücher sind als gelesen markiert.`)
     refresh()
     return true
   }
@@ -312,14 +313,6 @@ export default function Library() {
     for (const b of all) { if (audio.book?.id === b.id) audio.close(); await unloadFile(b.id) }
     refresh()
     return true
-  }
-
-  async function onArchive(book, archive) {
-    if (archive && !confirm(`„${book.title}“ archivieren? Die Datei wird vom Gerät gelöscht (Speicher frei). Cover, Position, Markierungen, Notizen und Statistik bleiben – im Filter „Archiv“. Zum Weiterlesen die Datei einfach wieder hinzufügen.`)) return
-    if (audio.book?.id === book.id) audio.close()
-    await setArchived(book.id, archive)
-    setEditing(null)
-    refresh()
   }
 
   async function onRemoveDownload(book) {
@@ -420,8 +413,13 @@ export default function Library() {
     return preferAudio ? a : epub
   }
 
-  async function open(book) {
+  function open(book) {
     if (selecting) { toggleSelect(book); return }
+    if (book.read) { setReadBook(book); return }   // gelesen → Übersicht statt Buch
+    return openFile(book)
+  }
+
+  async function openFile(book) {
     book = formatToOpen(book)
     if (isMissingFile(book)) {
       setAttachFor(book)
@@ -435,7 +433,7 @@ export default function Library() {
     navigate(book.type === 'audiobook' ? `/listen/${book.id}` : `/read/${book.id}`)
   }
 
-  const archivedCount = (books ?? []).filter(b => b.archived).length
+  const readCount = (books ?? []).filter(b => b.read).length
   const shelfCounts = Object.fromEntries(SHELVES.map(([k]) => [k, (books ?? []).filter(b => shelfOf(b) === k).length]))
   const activeTab = viewKey
   const filter = view.format ?? 'all'
@@ -507,10 +505,10 @@ export default function Library() {
     return !b ? a : !a ? b : ((b.updatedAt ?? 0) > (a.updatedAt ?? 0) ? b : a)
   }
 
-  // „Weiterlesen“: das zuletzt geöffnete, angefangene Buch (nicht im Archiv, nicht beendet)
+  // „Weiterlesen“: das zuletzt geöffnete, angefangene Buch (nicht gelesen)
   const lastUsed = b => Math.max(b.lastOpenedAt || 0, progressOf(b)?.updatedAt || 0)
   const continueBook = (books ?? [])
-    .filter(b => !b.archived && isReading(b))
+    .filter(b => !b.read && isReading(b))
     .sort((a, b) => lastUsed(b) - lastUsed(a))[0]
   const playingNow = continueBook && audio.book && [continueBook.id, continueBook.partner?.id].includes(audio.book.id)
 
@@ -562,7 +560,7 @@ export default function Library() {
         <div className="book-meta">
           {missing ? (
             <>
-              <span className="book-percent cloud-size">{p ? `${percent(f)} · ` : ''}{book.archived ? 'archiviert' : book.remoteOnly ? 'nicht hier' : book.listOnly ? 'nicht geladen' : 'Datei fehlt'}</span>
+              <span className="book-percent cloud-size">{p ? `${percent(f)} · ` : ''}{book.remoteOnly ? 'nicht hier' : book.listOnly ? 'nicht geladen' : 'Datei fehlt'}</span>
             </>
           ) : inCloud ? (
             <>
@@ -738,7 +736,7 @@ export default function Library() {
       {books?.length > 0 && (
         <div className="library-tools">
           <nav className="segmented shelf-tabs" aria-label="Regale">
-            {SHELVES.filter(([key]) => key !== 'archive' || archivedCount).map(([key, label]) => (
+            {SHELVES.filter(([key]) => key !== 'archive' || readCount).map(([key, label]) => (
               <button key={key} className={activeTab === key ? 'active' : ''} onClick={() => setTab(key)}>
                 {label}{shelfCounts[key] ? <span className="tab-count">{shelfCounts[key]}</span> : null}
               </button>
@@ -816,13 +814,11 @@ export default function Library() {
                   if (await moveBooks(list, priv.unlocked ? 'public' : 'private')) { setSelected(new Set()); setSelecting(false) }
                 }}>{priv.unlocked ? '↩ Bibliothek' : '🔒 Privat'}</button>
             )}
-            {activeTab !== 'archive' && (
-              <button className="btn" disabled={!(books ?? []).some(b => selected.has(b.id) && [b, b.partner].some(x => x && hasLocalFile(x)))}
-                onClick={async () => {
-                  const list = (books ?? []).filter(b => selected.has(b.id))
-                  if (await unloadBooks(list)) { setSelected(new Set()); setSelecting(false) }
-                }}>Speicher freigeben</button>
-            )}
+            <button className="btn" disabled={!(books ?? []).some(b => selected.has(b.id) && [b, b.partner].some(x => x && hasLocalFile(x)))}
+              onClick={async () => {
+                const list = (books ?? []).filter(b => selected.has(b.id))
+                if (await unloadBooks(list)) { setSelected(new Set()); setSelecting(false) }
+              }}>Speicher freigeben</button>
             <button className="btn" onClick={() => { setSelecting(false); setSelected(new Set()) }}>Fertig</button>
           </div>
         </div>
@@ -831,11 +827,19 @@ export default function Library() {
       {pinOpen && <PinDialog onClose={() => setPinOpen(false)} onDone={() => { setPinOpen(false); setTab('reading') }} />}
       {showCloud && <CloudPanel onClose={() => setShowCloud(false)} />}
       {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} groups={GROUPS} groupSorts={GROUP_SORTS} woods={WOODS} formats={FILTERS} onClose={() => setShowView(false)} />}
+      {readBook && (
+        <ReadSheet book={readBook} loaded={[readBook, readBook.partner].some(x => x && !isMissingFile(x))}
+          freeSize={[readBook, readBook.partner].filter(x => x && hasLocalFile(x)).reduce((n, x) => n + (x.size || 0), 0)}
+          onClose={() => setReadBook(null)}
+          onOpen={() => { setReadBook(null); openFile(readBook) }}
+          onUnload={async () => { if (await unloadBooks([readBook])) setReadBook(null) }}
+          onEdit={() => { setReadBook(null); setEditing(readBook) }} />
+      )}
       {editing && (
         <EditBook book={editing} allSeries={allSeries} allAuthors={allAuthors} cloudName={PROVIDER_NAME}
           onClose={() => setEditing(null)} onSaved={refresh}
-          onDelete={onDelete} onRemoveDownload={onRemoveDownload} onArchive={onArchive}
-          onUnload={!editing.archived && [editing, editing.partner].some(x => x && hasLocalFile(x)) ? async () => { if (await unloadBooks([editing])) setEditing(null) } : null}
+          onDelete={onDelete} onRemoveDownload={onRemoveDownload}
+          onUnload={[editing, editing.partner].some(x => x && hasLocalFile(x)) ? async () => { if (await unloadBooks([editing])) setEditing(null) } : null}
           shelves={SHELVES} shelf={shelfOf(editing)} onMove={async target => { if (await moveBooks([editing], target)) setEditing(null) }}
           canPrivate={priv.hasPin} />
       )}

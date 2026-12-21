@@ -3,6 +3,13 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.5', date: '2026-12-21', items: [
+      'Aus „Archiv“ wird „Gelesen“ und gilt auf allen Geräten. Die Datei löschst du auf jedem Gerät selbst mit „Speicher freigeben“.',
+      'Ein gelesenes Buch antippen zeigt alle deine Markierungen und Notizen, auch ohne Datei.',
+      'Neue Statistik „Deine Lesezeit“: übersichtlicher, nur mit Tagen, an denen du dein Ziel erreicht hast. Ganz unten stehen deine gelesenen Bücher im Regal.',
+    ],
+  },
+  {
     version: '1.4', date: '2026-12-20', items: [
       'Neues Aussehen: Titel in Buchschrift, oben in der Bibliothek die Karte „Weiterlesen“ mit deinem aktuellen Buch.',
       'In den dunklen Farbschemen wird die Bibliothek zur gemütlichen Leseecke: warmes Licht oben, Holzbretter im Regal.',

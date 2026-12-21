@@ -83,8 +83,8 @@ export default function HighlightSheet({ highlight, categories, autoFocusNote, o
 
         <div className="sync-buttons">
           {isAudio
-            ? <button className="btn" onClick={() => onPlay(h)}>▶ Anhören</button>
-            : <button className="btn" onClick={() => onSearch(h.text)}>Im Buch suchen</button>}
+            ? onPlay && <button className="btn" onClick={() => onPlay(h)}>▶ Anhören</button>
+            : onSearch && <button className="btn" onClick={() => onSearch(h.text)}>Im Buch suchen</button>}
           <button className="btn btn-danger" onClick={() => onDelete(h)}>Löschen</button>
         </div>
       </div>

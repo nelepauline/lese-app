@@ -45,7 +45,7 @@ export default function NotebookPanel({
 }
 
 // ---------------------------------------------------------------------------
-function HighlightOverview({ highlights, categories, onSelect, onOpen, onSearch, onEditCategories }) {
+export function HighlightOverview({ highlights, categories, onSelect, onOpen, onSearch, onEditCategories }) {
   const [catFilter, setCatFilter] = useState('all')
   const [reaction, setReaction] = useState('')
   const [open, setOpen] = useState(null) // aufgeklappte Gruppe
@@ -72,7 +72,7 @@ function HighlightOverview({ highlights, categories, onSelect, onOpen, onSearch,
         <p className="muted">{onSearch
           ? 'Noch keine Markierungen. Markiere im Buch ein Wort oder einen Satz (lange drücken und ziehen) und tippe dann unten auf eine Kategorie.'
           : 'Noch keine Markierungen. Tippe im Player auf „Markieren“, um dir die aktuelle Stelle zu merken.'}</p>
-        <button className="btn" onClick={onEditCategories}>Kategorien bearbeiten</button>
+        {onEditCategories && <button className="btn" onClick={onEditCategories}>Kategorien bearbeiten</button>}
       </div>
     )
   }
@@ -108,7 +108,7 @@ function HighlightOverview({ highlights, categories, onSelect, onOpen, onSearch,
         </section>
       ))}
 
-      <div className="pad"><button className="btn small" onClick={onEditCategories}>Kategorien bearbeiten</button></div>
+      {onEditCategories && <div className="pad"><button className="btn small" onClick={onEditCategories}>Kategorien bearbeiten</button></div>}
     </div>
   )
 }
@@ -156,7 +156,7 @@ function GroupedList({ items, cat, open, setOpen, onSelect, onOpen, onSearch }) 
 function HighlightItem({ h, cat, onSelect, onOpen, compact }) {
   return (
     <li className="nb-item">
-      <button className="nb-item-main" onClick={() => onSelect(h.position ?? h.cfi)}>
+      <button className="nb-item-main" onClick={() => onSelect ? onSelect(h.position ?? h.cfi) : onOpen(h)}>
         {!compact && <span className="nb-text" style={{ borderColor: colorOf(cat.color).chip }}>{labelOf(h)}</span>}
         {compact && h.context && (
           <span className="nb-context">…{h.context.pre}<mark style={{ background: colorOf(cat.color).mark + '99' }}>{h.text}</mark>{h.context.post}…</span>

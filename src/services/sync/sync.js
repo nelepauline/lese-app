@@ -150,6 +150,7 @@ function samePlace(a, b) {
 }
 
 const META = ['title', 'author', 'series', 'seriesIndex']
+const readFields = r => ({ read: !!r.value, readDate: r.date ?? undefined, readChangedAt: r.at })
 const pick = (obj, keys) => Object.fromEntries(keys.map(k => [k, obj?.[k] ?? '']))
 
 const blobToDataUrl = blob => new Promise((res, rej) => {
@@ -169,6 +170,7 @@ async function merge(remote, tombs) {
   let changed = false, localChanged = false
   const coverUploads = {}, coverDownloads = []
   const mediaUploads = {}, imageDownloads = []
+  let newHere = false
 
   // Kategorien: die neuere Liste gewinnt
   const cats = getCategoryData()
@@ -215,7 +217,8 @@ async function merge(remote, tombs) {
     if (!hasFile && entry.devices[me.id]) { delete entry.devices[me.id]; changed = true }
     if (hasFile && entry.removed && (book.addedAt ?? 0) > entry.removed) { delete entry.removed; changed = true }
     // „Nur ins Regal gestellt“ (ohne Datei): auch auf den anderen Geräten anzeigen
-    if (book.listOnly && !entry.listed) { entry.listed = true; changed = true }
+    // (gelesene Bücher auch – sonst verschwänden sie, sobald überall der Speicher frei ist)
+    if ((book.listOnly || book.read) && !entry.listed) { entry.listed = true; changed = true }
     if (book.remoteOnly) {
       const names = Object.entries(entry.devices).filter(([id]) => id !== me.id).map(([, n]) => n)
       // Kein Gerät hat die Datei mehr, aber das Buch steht noch im Regal → als „Nicht geladen“ behalten
@@ -241,9 +244,12 @@ async function merge(remote, tombs) {
     else if (entry.privateAt > (book.privateAt ?? 0)) { await updateBook(book.id, { private: !!entry.private, privateAt: entry.privateAt }); localChanged = true }
 
     // Regal (Lese ich / Will ich lesen): die neuere Änderung gewinnt.
-    // Das Archiv bleibt pro Gerät (es betrifft ja nur die Datei auf diesem Gerät).
     if (book.shelfAt && (!entry.shelf || book.shelfAt > entry.shelf.at)) { entry.shelf = { value: book.shelf, at: book.shelfAt }; changed = true }
     else if (entry.shelf?.at > (book.shelfAt ?? 0)) { await updateBook(book.id, { shelf: entry.shelf.value, shelfAt: entry.shelf.at }); localChanged = true }
+
+    // Als gelesen markiert: die neuere Änderung gewinnt
+    if (book.readChangedAt && book.readChangedAt > (entry.read?.at ?? 0)) { entry.read = { value: !!book.read, date: book.readDate ?? null, at: book.readChangedAt }; changed = true }
+    else if (entry.read?.at > (book.readChangedAt ?? 0)) { await updateBook(book.id, readFields(entry.read)); localChanged = true }
 
     // Beendet-Datum: das früheste gewinnt
     if (book.finishedAt && (!entry.finishedAt || book.finishedAt < entry.finishedAt)) { entry.finishedAt = book.finishedAt; changed = true }
@@ -390,9 +396,11 @@ async function merge(remote, tombs) {
       ...(names.length ? { remoteOnly: true, remoteDevices: names } : { listOnly: true }),
       private: !!entry.private, privateAt: entry.privateAt,
       shelf: entry.shelf?.value, shelfAt: entry.shelf?.at,
+      ...(entry.read ? readFields(entry.read) : {}),
       addedAt: Date.now(), lastOpenedAt: 0,
     }
     await putBook(book)
+    newHere = true
     if (entry.cover?.updatedAt) coverDownloads.push({ book, key, updatedAt: entry.cover.updatedAt })
     localChanged = true
   }
@@ -424,6 +432,8 @@ async function merge(remote, tombs) {
       console.warn('Cover konnten nicht geladen werden', err)
     }
   }
+  // Neue Bücher: Position und Markierungen kommen beim nächsten Abgleich → gleich hinterher
+  if (newHere) scheduleSync(3000)
   return { changed, localChanged }
 }
 

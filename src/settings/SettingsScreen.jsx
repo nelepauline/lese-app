@@ -103,7 +103,6 @@ function StorageInfo() {
       images: { n: images.length, size: images.reduce((n, [, i]) => n + (i?.blob?.size || 0), 0) },
       largest: [...stored].sort((a, b) => (b.size || 0) - (a.size || 0)).slice(0, 5),
       usage: est?.usage ?? null, quota: est?.quota ?? null, persisted,
-      archivedCount: books.filter(b => b.archived).length,
     })
   }
   useEffect(() => { load() }, [])
@@ -117,7 +116,8 @@ function StorageInfo() {
   return (
     <div className="storage">
       <div className="storage-total">
-        <b>{fileSize(info.usage ?? total) || '0 KB'}</b>
+        {/* iPhone und iPad melden als „belegt“ oft nur etwa 1 MB → selbst zusammenzählen */}
+        <b>{fileSize(Math.max(total, info.usage ?? 0)) || '0 KB'}</b>
         <span className="muted small">{info.quota ? `von etwa ${fileSize(info.quota)} verfügbar` : 'belegt'}</span>
       </div>
       <div className="storage-bar" role="img" aria-label={parts.map(p => `${p[0]} ${fileSize(p[1]) || '0'}`).join(', ')}>
@@ -138,7 +138,7 @@ function StorageInfo() {
               <li key={b.id}>{b.type === 'audiobook' && <Icon name="headphones" size={13} />} <span className="storage-title">{b.title}</span><span>{fileSize(b.size)}</span></li>
             ))}
           </ul>
-          <p className="muted small">Platz frei machen: beim Buch „…“ → Archivieren (Markierungen und Statistik bleiben).</p>
+          <p className="muted small">Platz frei machen: beim Buch „…“ → „Speicher freigeben“ (Markierungen und Statistik bleiben).</p>
         </>
       )}
       {info.persisted === false && (

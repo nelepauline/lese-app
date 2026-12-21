@@ -23,13 +23,14 @@ const SECTIONS = [
   },
   {
     title: 'Bibliothek & Regale', icon: '📚', items: [
-      ['Regale', '„Lese ich“, „Will ich lesen“ und „Archiv“ (erscheint, sobald etwas darin ist).'],
+      ['Regale', '„Lese ich“, „Will ich lesen“ und „Gelesen“ (erscheint, sobald etwas darin ist).'],
       ['Mehrere Bücher auswählen', 'Ein Buch lange drücken (am Mac: Rechtsklick oder ⌘-Klick), dann weitere antippen. „Alle auswählen“ wählt den ganzen Reiter.'],
-      ['Verschieben', 'In der Auswahl unten „→ Will ich lesen“, „→ Archiv“ usw. – oder beim Buch „…“ → Regal.'],
-      ['Archivieren', 'Für gelesene Bücher: kommt ins Archiv, die Datei wird gelöscht (Speicher frei). Cover, Markierungen, Notizen und Statistik bleiben.'],
+      ['Verschieben', 'In der Auswahl unten „→ Will ich lesen“, „→ Gelesen“ usw. – oder beim Buch „…“ → Regal.'],
+      ['Als gelesen markieren', 'Beim Buch „…“ → Regal → „Gelesen“ (oder in der Auswahl). Das gilt über „Geräte abgleichen“ auf allen Geräten. Die Datei bleibt, bis du auf dem jeweiligen Gerät „Speicher freigeben“ wählst. Zurück geht es genauso: anderes Regal wählen.'],
+      ['Gelesenes Buch ansehen', 'Ein Buch bei „Gelesen“ antippen: Übersicht aller Markierungen und Notizen, auch ohne Datei. Von dort kannst du das Buch öffnen, die Datei wieder laden oder den Speicher freigeben.'],
       ['Speicher freigeben', 'Auswahl → „Speicher freigeben“ (oder „…“ → „Speicher freigeben“): Datei löschen, das Buch bleibt in seinem Regal als „Nicht geladen“.'],
       ['Bearbeiten „…“', 'Oben rechts am Cover (Liste: in der Zeile). Oben: Regal, Buchpaar und „Speicher freigeben“. Darunter zum Aufklappen: „Titel, Cover und Serie ändern“, „Hardcover“ und „Löschen“. Ist ein Buch doppelt, steht das ganz oben.'],
-      ['Weiterlesen', 'Oben in der Bibliothek steht das Buch, das du zuletzt geöffnet hast (angefangen, nicht beendet). Antippen öffnet es an deiner Stelle – beim Buchpaar im zuletzt benutzten Format. Läuft das Hörbuch gerade im Mini-Player, wird die Karte ausgeblendet.'],
+      ['Weiterlesen', 'Oben in der Bibliothek steht das Buch, das du zuletzt geöffnet hast (angefangen, nicht gelesen). Antippen öffnet es an deiner Stelle – beim Buchpaar im zuletzt benutzten Format. Läuft das Hörbuch gerade im Mini-Player, wird die Karte ausgeblendet.'],
       ['Leseecke', 'Mit einem dunklen Farbschema (z. B. Mokka) und „Ansicht“ → Regal wird die Bibliothek zur gemütlichen Leseecke.'],
       ['Zeichen am Cover', 'Oben links: 🎧 Hörbuch, 📖🎧 E-Book + Hörbuch (Buchpaar), Buch mit Schallwellen = Buch zum Mitlesen (Storyteller, mit eingebautem Ton). Blass und durchgestrichen = gibt es, ist aber auf diesem Gerät nicht geladen (z. B. beim Buchpaar nur das Hörbuch). Unten: „Nicht geladen“, „Auf Mac“ (liegt auf einem anderen Gerät) oder „Datei fehlt“.'],
       ['Buchpaar', 'E-Book und Hörbuch desselben Buchs verbinden („…“ → Buchpaar). Sie erscheinen als ein Cover und du kannst kapitelgenau zwischen Lesen und Hören wechseln.'],
@@ -79,26 +80,27 @@ const SECTIONS = [
   {
     title: 'Vokabeln', icon: '🌱', items: [
       ['Sammeln', 'Beim Lesen ein Wort markieren → „🔎 Nachschlagen“ → „Zu Vokabeln hinzufügen“. Gespeichert werden Übersetzung und der Satz aus dem Buch.'],
-      ['Üben', 'Übersicht (Flamme) → „Vokabeln“ → „Üben“: Karte antippen zum Aufdecken, dann „Gewusst“ oder „Nochmal“.'],
+      ['Üben', 'Deine Lesezeit (Flamme) → „Vokabeln“ → „Üben“: Karte antippen zum Aufdecken, dann „Gewusst“ oder „Nochmal“.'],
       ['Karteikasten', '„Gewusst“ schiebt die Karte ein Fach weiter (wieder dran nach 1, 3, 7, 16, 35 Tagen), „Nochmal“ zurück an den Anfang. Die Punkte zeigen, wie gut du sie kannst.'],
       ['Übersetzung ändern', 'In der Vokabel-Liste auf die Übersetzung tippen.'],
     ],
   },
   {
     title: 'Statistik', icon: '📊', items: [
-      ['Übersicht', 'Flammen-Knopf in der Bibliothek: Streak, Tagesziel, letzte 7 Tage, Monat mit Covern, Wann gelesen, Kalender, Zahlen, Bücher, Beendet pro Jahr.'],
-      ['Tagesziel', 'In den Einstellungen änderbar. Ein Tag zählt für den Streak, wenn du so lange gelesen oder gehört hast. Bücher unter dem Ziel erscheinen nicht in der Statistik.'],
+      ['Deine Lesezeit', 'Flammen-Knopf in der Bibliothek: heute und Tage in Folge, der Monat mit Covern, diese Woche und deine Bücher. „Mehr Zahlen“ aufklappen für Uhrzeiten, die letzten 18 Wochen, Summen und Lesetempo.'],
+      ['Gelesen-Regal', 'Ganz unten stehen die Bücher, die du selbst als gelesen markiert hast. Antippen zeigt deine Markierungen.'],
+      ['Tagesziel', 'In den Einstellungen änderbar. Ein Tag zählt für den Streak, wenn du so lange gelesen oder gehört hast. Tage und Bücher unter dem Ziel erscheinen nicht in den Ansichten der Statistik; in den Summen unter „Mehr Zahlen“ zählt jede Minute.'],
       ['Lesetempo', 'Wird beim Umblättern gemessen (Seiten pro Stunde) – steht bei „Zahlen“.'],
       ['Alle Geräte', 'Die Lesezeit aller Geräte wird zusammengezählt.'],
     ],
   },
   {
     title: 'Geräte, Hardcover & Sicherung', icon: '🔄', items: [
-      ['Geräte abgleichen', 'Einstellungen → mit GitHub verbinden. Abgeglichen werden Position, Lesezeichen, Markierungen, Bilder, Cover, Regale, Ansicht, Vokabeln, Statistik. Bücher anderer Geräte erscheinen ausgegraut („Auf Mac“).'],
+      ['Geräte abgleichen', 'Einstellungen → mit GitHub verbinden. Abgeglichen werden Position, Lesezeichen, Markierungen, Bilder, Cover, Regale, „Gelesen“, Ansicht, Vokabeln, Statistik. Bücher anderer Geräte erscheinen ausgegraut („Auf Mac“).'],
       ['Wann wird abgeglichen?', 'Beim Öffnen der App, beim Verlassen eines Buchs oder der App – und beim Lesen alle paar Minuten.'],
       ['Hardcover', 'Einstellungen → Hardcover verbinden, beim Buch „…“ → „Hardcover“ verknüpfen. Fortschritt wird beim Verlassen des Buchs (bzw. Pause im Hörbuch) gesendet, beim Lesen alle 10 Min. Zitate und Momente nur für Follower.'],
       ['Datensicherung', 'Einstellungen → „Sicherung erstellen“ (ohne Buchdateien, auf Wunsch mit Anmeldungen) und „Wiederherstellen“.'],
-      ['Speicherplatz', 'Einstellungen zeigt, wie viel Platz Hörbücher, E-Books und Cover belegen.'],
+      ['Speicherplatz', 'Einstellungen zeigt, wie viel Platz Hörbücher, E-Books und Cover belegen, zusammengezählt aus den gespeicherten Dateien.'],
     ],
   },
   {

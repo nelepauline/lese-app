@@ -1,0 +1,68 @@
+// Gelesenes Buch antippen: Übersicht der eigenen Markierungen und Notizen.
+// Geht auch ohne Datei – die Markierungen bleiben, wenn der Speicher frei ist.
+import { useEffect, useMemo, useState } from 'react'
+import Sheet from '../components/Sheet.jsx'
+import Cover from '../components/Cover.jsx'
+import { HighlightOverview } from '../reader/NotebookPanel.jsx'
+import HighlightSheet from '../reader/HighlightSheet.jsx'
+import { useCategories, listHighlights, removeHighlight } from '../services/highlights.js'
+import { useSyncState } from '../services/sync/sync.js'
+import { fileSize } from '../lib/format.js'
+
+export default function ReadSheet({ book, loaded, freeSize, onOpen, onUnload, onEdit, onClose }) {
+  const categories = useCategories()
+  const { dataVersion } = useSyncState()
+  const [highlights, setHighlights] = useState(null)
+  const [editing, setEditing] = useState(null)
+
+  // Buchpaar: Markierungen aus E-Book und Hörbuch zusammen, der Reihe nach
+  useEffect(() => {
+    let alive = true
+    Promise.all([book, book.partner].filter(Boolean).map(b => listHighlights(b.id)))
+      .then(all => { if (alive) setHighlights(all.flat()) })
+    return () => { alive = false }
+  }, [book, dataVersion])
+  const sorted = useMemo(() => [...(highlights ?? [])].sort((a, b) => (a.fraction ?? 0) - (b.fraction ?? 0)), [highlights])
+
+  const date = book.readDate ?? book.partner?.readDate
+  const notes = sorted.filter(h => h.note).length
+  const count = [`${sorted.length} ${sorted.length === 1 ? 'Markierung' : 'Markierungen'}`, notes && `${notes} ${notes === 1 ? 'Notiz' : 'Notizen'}`].filter(Boolean).join(' · ')
+
+  async function onDelete(h) {
+    if (!confirm('Diese Markierung löschen?')) return
+    await removeHighlight(h)
+    setHighlights(list => list.filter(x => x.id !== h.id))
+    setEditing(null)
+  }
+
+  return (
+    <>
+      <Sheet title="Gelesen" onClose={onClose}>
+        <div className="read-head">
+          <div className="read-cover"><Cover book={book} /></div>
+          <div className="read-info">
+            <b className="read-title">{book.title}</b>
+            {book.author && <span className="muted small">{book.author}</span>}
+            {date && <span className="muted small">Gelesen am {new Date(date).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })}</span>}
+            {highlights && <span className="muted small">{count}</span>}
+          </div>
+        </div>
+        {(onOpen || onEdit) && (
+          <div className="read-actions">
+            {onOpen && <button className="btn" onClick={onOpen}>{loaded ? 'Buch öffnen' : 'Datei wieder laden'}</button>}
+            {freeSize > 0 && <button className="btn" onClick={onUnload}>Speicher freigeben ({fileSize(freeSize)})</button>}
+            {onEdit && <button className="btn" onClick={onEdit}>Bearbeiten</button>}
+          </div>
+        )}
+        {highlights && (sorted.length
+          ? <HighlightOverview highlights={sorted} categories={categories} onOpen={setEditing} />
+          : <p className="muted pad">In diesem Buch hast du nichts markiert.</p>)}
+      </Sheet>
+      {editing && (
+        <HighlightSheet key={editing.id} highlight={editing} categories={categories}
+          onChange={n => setHighlights(list => list.map(x => x.id === n.id ? n : x))}
+          onDelete={onDelete} onClose={() => setEditing(null)} />
+      )}
+    </>
+  )
+}

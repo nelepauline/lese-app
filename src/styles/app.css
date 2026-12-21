@@ -671,21 +671,15 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .stats { max-width: 720px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px calc(120px + env(safe-area-inset-bottom)); }
 .stats-header { display: flex; align-items: center; gap: 8px; margin: 0 0 16px -8px; }
 .stats-header h1 { font-size: 26px; }
-.stats-hero { display: grid; grid-template-columns: 1fr auto; gap: 12px; margin-bottom: 12px; }
-.streak-card, .goal-card, .stats-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
-.streak-card { display: flex; align-items: center; gap: 14px; }
+.stats-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
 .flame-on { color: var(--streak); }
 .flame-off { color: var(--line); }
-.streak-num { font-size: 28px; font-weight: 700; letter-spacing: -.01em; line-height: 1.1; }
-.goal-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 120px; }
 .goal-ring {
   width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center;
   background: conic-gradient(var(--streak) calc(var(--p) * 360deg), var(--surface-2) 0);
 }
 .goal-ring > div { width: 76px; height: 76px; border-radius: 50%; background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
 .goal-ring b { font-size: 24px; }
-.goal-ring span { font-size: 11px; color: var(--muted); }
-.goal-label { text-align: center; }
 .stats-card { margin-bottom: 12px; }
 .stats-card h2 { font-size: 16px; margin-bottom: 10px; }
 .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -717,7 +711,6 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 
 .calendar { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr); gap: 3px; }
 .cal-cell { display: block; aspect-ratio: 1; border-radius: 3px; background: var(--surface-2); }
-.cal-cell.lu { background: color-mix(in srgb, var(--muted) 30%, var(--surface-2)); }
 .cal-cell.l1 { background: color-mix(in srgb, var(--c-read) 40%, var(--surface-2)); }
 .cal-cell.l2 { background: color-mix(in srgb, var(--c-read) 60%, var(--surface-2)); }
 .cal-cell.l3 { background: color-mix(in srgb, var(--c-read) 80%, var(--surface-2)); }
@@ -734,8 +727,6 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .stats-table tr:last-child th, .stats-table tr:last-child td { border-bottom: 0; }
 
 .top-books { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.top-book-head { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; margin-bottom: 4px; }
-.top-book-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
 .top-book-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
 .top-book-bar span { display: block; height: 100%; background: var(--c-read); border-radius: 3px; }
 .goal-options { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -894,30 +885,16 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
 .month-wd { text-align: center; font-size: 11px; color: var(--muted); padding-bottom: 2px; }
 .month-day {
-  position: relative; aspect-ratio: 4 / 5; border: 0; padding: 0; border-radius: 10px;
+  position: relative; aspect-ratio: 2 / 3; border: 0; padding: 0; border-radius: 6px;
   color: var(--fg); overflow: hidden; display: flex; flex-direction: column;
 }
-.month-day.none { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
-.month-day.read { background: var(--surface-2); }
+.month-day.none { background: none; color: var(--muted); }
 .month-day.goal { background: color-mix(in srgb, var(--accent) 32%, var(--surface)); }
 .month-day:disabled { cursor: default; opacity: 1; }
-.month-day.today { box-shadow: inset 0 0 0 2px var(--accent); }
-.month-num { position: absolute; top: 4px; left: 6px; font-size: 11px; font-variant-numeric: tabular-nums; }
-.month-covers {
-  position: absolute; left: 4px; right: 4px; bottom: 4px; height: 58%;
-  display: flex; justify-content: center; align-items: flex-end; gap: 2px;
-}
-.month-cover { flex: 0 1 auto; height: 100%; aspect-ratio: 2 / 3; min-width: 0; border-radius: 2px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
-.month-cover .cover { width: 100%; height: 100%; object-fit: cover; border-radius: 0; box-shadow: none; }
+.month-day.today::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: inherit; }
 .month-cover .cover-placeholder { padding: 1px; gap: 0; }
 .month-cover .cover-title { font-size: 5px; }
 .month-cover .cover-author { display: none; }
-.month-legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; }
-.month-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.month-sw { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
-.month-sw.goal { background: color-mix(in srgb, var(--accent) 32%, var(--surface)); }
-.month-sw.read { background: var(--surface-2); }
-.month-sw.none { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .day-books { list-style: none; margin: 0; padding: 0 16px 8px; display: flex; flex-direction: column; gap: 10px; }
 .day-books li { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; }
 .day-cover { width: 44px; aspect-ratio: 2 / 3; }
@@ -983,25 +960,6 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .storage-list li > span:last-child { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 .storage-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .storage-sub { font-weight: 600; font-size: 13px; margin: 12px 0 6px; }
-
-/* ===== Beendet (Bücher pro Monat) ===== */
-.finished-num { font-size: 40px; font-weight: 700; line-height: 1; color: var(--accent); letter-spacing: -.02em; margin: 2px 0; }
-.finished-rows { display: flex; flex-direction: column; gap: 5px; }
-.finished-row { display: grid; grid-template-columns: 30px 1fr; align-items: center; gap: 8px; background: none; border: 0; padding: 0; color: inherit; text-align: left; }
-.finished-row:disabled { cursor: default; opacity: 1; }
-.finished-month { font-size: 11px; color: var(--muted); }
-.finished-track { height: 34px; border-radius: 6px; background: var(--surface-2); overflow: hidden; display: block; }
-.finished-bar {
-  display: inline-flex; gap: 1px; height: 100%; max-width: 100%;
-  padding: 3px 3px 0; border-radius: 6px;
-  background: color-mix(in srgb, var(--accent) 55%, var(--surface));
-}
-/* hochkant nebeneinander; bei sehr vielen Büchern werden sie schmaler */
-.finished-cover { flex: 0 1 21px; min-width: 4px; height: 100%; overflow: hidden; border-radius: 2px 2px 0 0; }
-.finished-cover .cover { width: 100%; height: 100%; object-fit: cover; border-radius: 0; box-shadow: none; }
-.finished-cover .cover-placeholder { padding: 1px; }
-.finished-cover .cover-title { font-size: 5px; }
-.finished-cover .cover-author { display: none; }
 
 /* ===== Regale (Reiter) und Mehrfachauswahl ===== */
 .shelf-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
@@ -1301,3 +1259,63 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
   box-shadow: 0 10px 18px -6px rgba(0, 0, 0, .6);
 }
 [data-theme="dark"] .shelf-book .cover { box-shadow: 0 1px 1px rgba(0,0,0,.4), 0 8px 14px -4px rgba(0,0,0,.7); }
+
+/* Gelesenes Buch: Übersicht der Markierungen */
+.read-head { display: flex; gap: 16px; align-items: center; padding: 4px 16px 14px; }
+.read-cover { width: 76px; aspect-ratio: 2 / 3; flex-shrink: 0; }
+.read-cover .cover-title { font-size: 9px; }
+.read-cover .cover-author { display: none; }
+.read-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.read-title { font-family: var(--font-book); font-weight: 500; font-size: 20px; line-height: 1.2; }
+.read-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 14px; }
+
+/* ===== Statistik „Deine Lesezeit“ ===== */
+.stats .stats-header h1 { font-size: 30px; }
+.stats h2 { font-family: var(--font-book); font-weight: 500; font-size: 19px; }
+.stats .sheet-header h2 { font-size: 18px; }
+.card-value, .read-count { font-family: var(--font-book); font-size: 19px; color: var(--accent); }
+.read-count { font-size: 28px; line-height: 1; margin-left: 4px; }
+.today-main { display: flex; align-items: center; gap: 16px; }
+.today-main h2 { margin: 0 0 2px; }
+.today-card .goal-ring { flex-shrink: 0; width: 80px; height: 80px; background: conic-gradient(var(--accent) calc(var(--p) * 360deg), var(--surface-2) 0); }
+.today-card .goal-ring > div { width: 65px; height: 65px; }
+.today-card .goal-ring b { font-family: var(--font-book); font-weight: 500; font-size: 23px; }
+.today-streak { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.today-streak > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.today-streak b { font-family: var(--font-book); font-weight: 500; font-size: 19px; }
+.stats .week-chart + .legend { margin-top: 6px; }
+.week-label.today { color: var(--accent); font-weight: 600; }
+.month-num {
+  position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); z-index: 1; min-width: 18px; padding: 1px 4px;
+  border-radius: 6px; font-size: 11px; line-height: 1.3; font-variant-numeric: tabular-nums; text-align: center;
+}
+.month-day.has .month-num { background: rgba(0, 0, 0, .6); color: #fff; }
+.month-covers { position: absolute; inset: 0; display: grid; }
+.month-covers.many { grid-template-columns: 1fr 1fr; align-content: center; gap: 1px; }
+.month-cover { min-width: 0; aspect-ratio: 2 / 3; overflow: hidden; }
+.month-cover .cover { width: 100%; height: 100%; object-fit: cover; border-radius: 0; box-shadow: none; }
+.top-books li { display: flex; align-items: center; gap: 12px; }
+.top-book-cover { width: 38px; aspect-ratio: 2 / 3; flex-shrink: 0; }
+.top-book-cover .cover-placeholder { padding: 2px; }
+.top-book-cover .cover-title { font-size: 6px; }
+.top-book-cover .cover-author { display: none; }
+.top-book-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.top-book-title { font-family: var(--font-book); font-weight: 500; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-book-bar { margin-top: 3px; height: 4px; }
+.top-books-more { margin-top: 12px; }
+.stats-more > summary { display: flex; align-items: center; justify-content: space-between; list-style: none; cursor: pointer; }
+.stats-more > summary::-webkit-details-marker { display: none; }
+.stats-more > summary h2 { margin: 0 0 2px; }
+.stats-more > summary svg { color: var(--muted); transform: rotate(90deg); transition: transform .15s; }
+.stats-more[open] > summary svg { transform: rotate(-90deg); }
+.stats-more .stats-card { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 16px 0 0; margin: 16px 0 0; background: none; }
+.read-row { margin-top: 12px; }
+.read-row-books { display: flex; justify-content: center; align-items: flex-end; gap: 8px; padding: 0 8px; }
+.read-row-books button { width: calc((100% - (var(--n) - 1) * 8px) / var(--n)); aspect-ratio: 2 / 3; padding: 0; border: 0; background: none; }
+.read-row-books .cover { width: 100%; height: 100%; object-fit: cover; border-radius: 2px 2px 0 0; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); }
+.read-row-books .cover-placeholder { padding: 4px; }
+.read-row-books .cover-title { font-size: 8px; }
+.read-row-books .cover-author { display: none; }
+.read-board { height: 12px; border-radius: 2px; background: linear-gradient(var(--shelf-top) 0 4px, var(--shelf-front) 4px); box-shadow: 0 6px 10px -5px rgba(40, 25, 10, .35); }
+.read-shelf > p { margin: 14px 0 0; }
+.finished-num { font-size: 40px; font-weight: 700; line-height: 1; color: var(--accent); letter-spacing: -.02em; margin: 2px 0; }
