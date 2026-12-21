@@ -1,5 +1,6 @@
 // Erzeugt das CSS, das in die Buchseiten eingespielt wird (Schrift, Farben, Abstände).
 import { THEMES, FONTS } from '../settings/settings.js'
+import { dyslexicBookCss } from './bookFonts.js'
 
 // page: Farben der Buchseite (siehe pageTheme in settings.js)
 export function bookCss(settings, page) {
@@ -10,6 +11,7 @@ export function bookCss(settings, page) {
 
   return `
 @namespace epub "http://www.idpf.org/2007/ops";
+${settings.font === 'dyslexic' ? dyslexicBookCss() : ''}
 html {
   color-scheme: ${t.dark ? 'dark' : 'light'};
   background: ${t.bg} !important;

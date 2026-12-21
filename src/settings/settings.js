@@ -60,7 +60,7 @@ export const THEMES = {
   dark:  { label: 'Dunkel', bg: '#18181a', fg: '#d8d4cc', muted: '#8d8a84', link: '#8fb4ff', dark: true },
 }
 
-// Systemschriften – funktionieren offline ohne Download.
+// Systemschriften – funktionieren offline ohne Download. OpenDyslexic liegt der App bei (bookFonts.js).
 export const FONTS = {
   original: { label: 'Verlag', css: null },
   iowan:    { label: 'Iowan', css: '"Iowan Old Style", "Palatino Linotype", Georgia, serif' },
@@ -68,6 +68,7 @@ export const FONTS = {
   palatino: { label: 'Palatino', css: 'Palatino, "Palatino Linotype", "Book Antiqua", serif' },
   avenir:   { label: 'Avenir', css: '"Avenir Next", Avenir, "Segoe UI", sans-serif' },
   system:   { label: 'System', css: '-apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Roboto, sans-serif' },
+  dyslexic: { label: 'Legasthenie (OpenDyslexic)', css: 'OpenDyslexic, "Comic Sans MS", sans-serif', wide: true },
 }
 
 export const MARGINS = {

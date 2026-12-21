@@ -9,6 +9,7 @@ import { percent, duration } from '../lib/format.js'
 import { setAmbient, resumeAmbient, pauseAmbient, stopAmbient } from '../services/ambient.js'
 import { paceTracker, charsPerMinute, CHARS_PER_PAGE } from '../services/pace.js'
 import { bookCss } from './bookStyles.js'
+import { isDyslexicReady, loadDyslexic } from './bookFonts.js'
 import Icon from '../components/Icon.jsx'
 import TocPanel from './TocPanel.jsx'
 import SearchPanel from './SearchPanel.jsx'
@@ -294,6 +295,10 @@ export default function Reader({ id }) {
   // ---- Einstellungen anwenden, wenn sie sich ändern ----
   useEffect(() => {
     if (ready && viewRef.current) applySettings(viewRef.current, settings, page)
+    // Schrift für Legasthenie: erst laden, dann die Seite noch einmal gestalten
+    if (ready && settings.font === 'dyslexic' && !isDyslexicReady()) {
+      loadDyslexic().then(() => { if (viewRef.current) applySettings(viewRef.current, settingsRef.current, pageRef.current) }).catch(() => {})
+    }
   }, [settings, ready, page.bg, page.fg, page.link]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Statusleiste in Seitenfarbe

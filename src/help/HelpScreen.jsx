@@ -23,7 +23,8 @@ const SECTIONS = [
   },
   {
     title: 'Bibliothek & Regale', icon: '📚', items: [
-      ['Regale', '„Lese ich“, „Will ich lesen“ und „Gelesen“ (erscheint, sobald etwas darin ist).'],
+      ['Regale', '„Lese ich“, „Will ich lesen“, „Pausiert“ und „Gelesen“ (die letzten beiden erscheinen, sobald etwas darin ist).'],
+      ['Buch pausieren', 'Beim Buch „…“ → Regal → „Pausiert“ (oder in der Auswahl). Es steht dann im eigenen Reiter „Pausiert“ und nicht mehr oben bei „Weiterlesen“. Deine Stelle bleibt gespeichert. Zum Weitermachen wieder ins Regal „Lese ich“ verschieben. Gilt auf allen Geräten.'],
       ['Mehrere Bücher auswählen', 'Ein Buch lange drücken (am Mac: Rechtsklick oder ⌘-Klick), dann weitere antippen. „Alle auswählen“ wählt den ganzen Reiter.'],
       ['Verschieben', 'In der Auswahl unten „→ Will ich lesen“, „→ Gelesen“ usw. – oder beim Buch „…“ → Regal.'],
       ['Als gelesen markieren', 'Beim Buch „…“ → Regal → „Gelesen“ (oder in der Auswahl). Das gilt über „Geräte abgleichen“ auf allen Geräten. Die Datei bleibt, bis du auf dem jeweiligen Gerät „Speicher freigeben“ wählst. Zurück geht es genauso: anderes Regal wählen.'],
@@ -59,6 +60,7 @@ const SECTIONS = [
       ['Suche', 'Lupe oben: im ganzen Buch suchen.'],
       ['Zurück nach Links', 'Nach einem Sprung (Inhalt, Suche, Link) bringt dich „Zurück“ wieder an die alte Stelle.'],
       ['Restzeit', 'Unten: wie lange noch im Kapitel und im ganzen Buch – nach deinem eigenen Lesetempo.'],
+      ['Schrift für Legasthenie', 'Im Buch „Aa“ → Schrift → „Legasthenie (OpenDyslexic)“: Buchstaben mit schwerem unterem Rand, die sich schlechter verwechseln lassen. Der Text wird dabei auf Flattersatz gestellt, damit keine großen Lücken entstehen. Funktioniert auch offline. Tipp: dazu den Zeilenabstand vergrößern.'],
       ['Darstellung „Aa“', 'Schrift, Größe, Zeilenabstand, Ränder, Seitenfarbe (auch „Passend“ zum Farbschema), Blättern oder Scrollen, Lese-Linie beim Scrollen (Höhe mit dem Regler einstellbar, z. B. 75 % = oberes Viertel).'],
       ['Hintergrund-Geräusch', '„Aa“ → ganz unten: Regen, Kamin, Meer oder Rauschen, leise bis laut. Läuft nur, solange das Buch offen ist.'],
       ['Lesen, Mitlesen, Hören', 'Bei Büchern mit eingebautem Ton (z. B. von Storyteller) gibt es drei Arten: nur lesen wie immer – ▶ oben = Mitlesen (der gesprochene Satz wird markiert, die Seite blättert von selbst) – 🎧 oben = nur hören mit großer Hörbuch-Ansicht (z. B. im Auto).'],
@@ -88,7 +90,7 @@ const SECTIONS = [
   {
     title: 'Statistik', icon: '📊', items: [
       ['Deine Lesezeit', 'Flammen-Knopf in der Bibliothek: heute und Tage in Folge, der Monat mit Covern, diese Woche und deine Bücher. „Mehr Zahlen“ aufklappen für Uhrzeiten, die letzten 18 Wochen, Summen und Lesetempo.'],
-      ['Monats-Regal', 'Jede Woche ist ein Brett. Auf jedem Tag mit erreichtem Tagesziel stehen die Bücher, die du gelesen oder gehört hast. Tag antippen zeigt die Zeiten. Ein Punkt heißt: Ziel erreicht, aber mit keinem Buch allein.'],
+      ['Monatskalender', 'An jedem Tag mit erreichtem Tagesziel steht das Buch, das du gelesen oder gehört hast. Mehrere Bücher stehen hintereinander, das meistgelesene vorn. Tag antippen zeigt alle mit den Zeiten.'],
       ['Bücherschrank', 'Ganz unten stehen die Bücher, die du selbst als gelesen markiert hast, mit einem Fach pro Monat. Fach antippen zeigt deine Bücher und Markierungen. In leeren Monaten steht eine Pflanze.'],
       ['Tagesziel', 'In den Einstellungen änderbar. Ein Tag zählt für den Streak, wenn du so lange gelesen oder gehört hast. Tage und Bücher unter dem Ziel erscheinen nicht in den Ansichten der Statistik; in den Summen unter „Mehr Zahlen“ zählt jede Minute.'],
       ['Lesetempo', 'Wird beim Umblättern gemessen (Seiten pro Stunde) – steht bei „Zahlen“.'],

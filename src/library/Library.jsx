@@ -28,10 +28,11 @@ const PLANT_SALT = Math.floor(Math.random() * 1e9)
 import { useStats } from '../services/stats.js'
 import { seriesLabel, seriesNumber, bandLabel } from '../services/bookMeta.js'
 
-// Regale (Reiter oben). „Gelesen“ erscheint nur, wenn etwas drin ist.
+// Regale (Reiter oben). „Pausiert“ und „Gelesen“ erscheinen nur, wenn etwas drin ist.
 // (Der Schlüssel heißt aus alten Zeiten 'archive' – so bleiben gespeicherte Ansichten gültig.)
-export const SHELVES = [['reading', 'Lese ich'], ['want', 'Will ich lesen'], ['archive', 'Gelesen']]
-export const shelfOf = b => b.read ? 'archive' : b.shelf === 'want' ? 'want' : 'reading'
+export const SHELVES = [['reading', 'Lese ich'], ['want', 'Will ich lesen'], ['paused', 'Pausiert'], ['archive', 'Gelesen']]
+const OPTIONAL_SHELVES = ['paused', 'archive']
+export const shelfOf = b => b.read ? 'archive' : ['want', 'paused'].includes(b.shelf) ? b.shelf : 'reading'
 
 export const FILTERS = [
   ['all', 'Alle'],
@@ -69,7 +70,7 @@ export const WOODS = {
 const VIEW_KEY = 'lib-view'
 const ALT_VIEW_KEY = 'lib-view-alt'   // eigene Ansicht im privaten Regal
 // Jeder Reiter (Lese ich / Will ich lesen / Gelesen) hat seine eigene Ansicht
-const VIEW_TABS = ['reading', 'want', 'archive']
+const VIEW_TABS = ['reading', 'want', 'paused', 'archive']
 function normalizeView(raw) {
   const v = { layout: 'grid', size: 'medium', ...(raw ?? {}) }
   // früher hieß "nach Serie sortieren" automatisch auch "nach Serie gruppieren"
@@ -165,8 +166,8 @@ export default function Library() {
   const [viewsByMode, setViewsByMode] = useState(() => ({ normal: loadViews(), alt: loadViews(ALT_VIEW_KEY) }))
   const mode = priv.unlocked ? 'alt' : 'normal'
   const views = viewsByMode[mode]
-  // Ansicht des aktuellen Reiters (Gelesen nur, wenn es Bücher darin gibt)
-  const viewKey = !VIEW_TABS.includes(tab) || (tab === 'archive' && !(books ?? []).some(b => b.read)) ? 'reading' : tab
+  // Ansicht des aktuellen Reiters (Pausiert/Gelesen nur, wenn es Bücher darin gibt)
+  const viewKey = !VIEW_TABS.includes(tab) || (OPTIONAL_SHELVES.includes(tab) && !(books ?? []).some(b => shelfOf(b) === tab)) ? 'reading' : tab
   const view = views[viewKey] ?? views.reading
   const sort = view.sort
   const [plantTaps, setPlantTaps] = useState({})   // Antippen tauscht die Pflanze
@@ -298,6 +299,7 @@ export default function Library() {
     }
     scheduleSync(2000)   // gilt auf allen Geräten
     if (target === 'archive') setDone(list.length === 1 ? `„${list[0].title}“ ist als gelesen markiert.` : `${list.length} Bücher sind als gelesen markiert.`)
+    if (target === 'paused') setDone(list.length === 1 ? `„${list[0].title}“ ist pausiert.` : `${list.length} Bücher sind pausiert.`)
     refresh()
     return true
   }
@@ -433,7 +435,6 @@ export default function Library() {
     navigate(book.type === 'audiobook' ? `/listen/${book.id}` : `/read/${book.id}`)
   }
 
-  const readCount = (books ?? []).filter(b => b.read).length
   const shelfCounts = Object.fromEntries(SHELVES.map(([k]) => [k, (books ?? []).filter(b => shelfOf(b) === k).length]))
   const activeTab = viewKey
   const filter = view.format ?? 'all'
@@ -445,9 +446,9 @@ export default function Library() {
   const bySeriesOrder = (a, b) => (!a.series) - (!b.series) || byText(a.series, b.series) || bySeries(a, b)
   const fractionOf = b => Math.max(progress[b.id]?.fraction ?? 0, (b.partner && progress[b.partner.id]?.fraction) || 0)
   const isFinished = b => !!b.finishedAt || fractionOf(b) >= 0.98
-  // "Lese gerade": angefangen, aber noch nicht beendet
+  // "Lese gerade": angefangen, aber noch nicht beendet und nicht pausiert
   // (ab 1 %, damit kurzes Reinschauen nicht als „lese gerade“ zählt)
-  const isReading = b => !isFinished(b) && fractionOf(b) > 0.01
+  const isReading = b => shelfOf(b) !== 'paused' && !isFinished(b) && fractionOf(b) > 0.01
   const recentRank = b => b.lastOpenedAt || (b.fileStored === false ? 0 : b.addedAt || 0)
   const SORT_FNS = {
     recent: (a, b) => recentRank(b) - recentRank(a),
@@ -736,7 +737,7 @@ export default function Library() {
       {books?.length > 0 && (
         <div className="library-tools">
           <nav className="segmented shelf-tabs" aria-label="Regale">
-            {SHELVES.filter(([key]) => key !== 'archive' || readCount).map(([key, label]) => (
+            {SHELVES.filter(([key]) => !OPTIONAL_SHELVES.includes(key) || shelfCounts[key]).map(([key, label]) => (
               <button key={key} className={activeTab === key ? 'active' : ''} onClick={() => setTab(key)}>
                 {label}{shelfCounts[key] ? <span className="tab-count">{shelfCounts[key]}</span> : null}
               </button>

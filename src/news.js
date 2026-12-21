@@ -3,6 +3,13 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.8', date: '2026-12-21', items: [
+      'Der Monatskalender in der Statistik ist wieder ein normaler Kalender, mit gleich großen Covern.',
+      'Neues Regal „Pausiert“ für Bücher, die gerade Pause haben (beim Buch „…“ → Regal).',
+      'Neue Schrift für Legasthenie: im Buch unter „Aa“.',
+    ],
+  },
+  {
     version: '1.7', date: '2026-12-21', items: [
       'Die Bibliothek ist auf Mac und iPad besser aufgeteilt: Karte, Reiter und Knöpfe liegen jetzt auf einer Linie.',
     ],

@@ -243,7 +243,7 @@ async function merge(remote, tombs) {
     if (book.privateAt && (!entry.privateAt || book.privateAt > entry.privateAt)) { entry.private = !!book.private; entry.privateAt = book.privateAt; changed = true }
     else if (entry.privateAt > (book.privateAt ?? 0)) { await updateBook(book.id, { private: !!entry.private, privateAt: entry.privateAt }); localChanged = true }
 
-    // Regal (Lese ich / Will ich lesen): die neuere Änderung gewinnt.
+    // Regal (Lese ich / Will ich lesen / Pausiert): die neuere Änderung gewinnt.
     if (book.shelfAt && (!entry.shelf || book.shelfAt > entry.shelf.at)) { entry.shelf = { value: book.shelf, at: book.shelfAt }; changed = true }
     else if (entry.shelf?.at > (book.shelfAt ?? 0)) { await updateBook(book.id, { shelf: entry.shelf.value, shelfAt: entry.shelf.at }); localChanged = true }
 

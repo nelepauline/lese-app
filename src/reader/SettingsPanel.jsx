@@ -1,5 +1,6 @@
 // Leseeinstellungen: Theme, Schrift, Größe, Zeilenabstand, Ränder, Blocksatz, Blättern/Scrollen
 import Sheet from '../components/Sheet.jsx'
+import { dyslexicFontCss } from './bookFonts.js'
 import { useSettings, updateSettings, useSystemDark, activeScheme, THEMES, FONTS, MARGINS } from '../settings/settings.js'
 import { AMBIENTS, AMBIENT_VOLUMES, setAmbient } from '../services/ambient.js'
 
@@ -22,6 +23,13 @@ export default function SettingsPanel({ onClose }) {
   const scheme = activeScheme(s, useSystemDark())
   const pageOptions = [['scheme', { label: 'Passend', ...scheme.page }], ...Object.entries(THEMES)]
 
+  // Blocksatz reißt mit der Legasthenie-Schrift große Lücken → Flattersatz; danach wieder wie vorher
+  const chooseFont = key => {
+    if (key === s.font) return
+    if (key === 'dyslexic') set({ font: key, justify: false, justifyBefore: s.justify })
+    else set({ font: key, ...(s.font === 'dyslexic' ? { justify: s.justifyBefore ?? s.justify } : {}) })
+  }
+
   return (
     <Sheet title="Darstellung" onClose={onClose}>
       <div className="settings">
@@ -37,10 +45,11 @@ export default function SettingsPanel({ onClose }) {
         {s.theme === 'scheme' && <p className="muted small">Passend zum Farbschema „{scheme.label}“ – änderbar in der Bibliothek unter „Ansicht“.</p>}
 
         <label>Schrift</label>
+        <style>{dyslexicFontCss}</style>
         <div className="font-grid">
           {Object.entries(FONTS).map(([key, f]) => (
-            <button key={key} className={s.font === key ? 'active' : ''}
-              style={{ fontFamily: f.css ?? 'inherit' }} onClick={() => set({ font: key })}>
+            <button key={key} className={`${s.font === key ? 'active' : ''} ${f.wide ? 'wide' : ''}`}
+              style={{ fontFamily: f.css ?? 'inherit' }} onClick={() => chooseFont(key)}>
               {f.label}
             </button>
           ))}

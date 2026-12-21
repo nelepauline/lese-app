@@ -348,7 +348,7 @@ function BookHistory({ sessions, allSessions, totals, goalSec }) {
 }
 
 // ---- Monatskalender mit Covern: an welchen Tagen welches Buch ----
-// Jede Woche ist ein Regalbrett: die Bücher stehen auf ihrem Tag, die Zahl steht auf der Brettkante.
+// Normales Monatsraster; alle Cover gleich groß, mehrere stehen hintereinander (das meistgelesene vorn rechts).
 // Buchpaare (E-Book + Hörbuch) zählen als ein Buch.
 function useBookGroups() {
   const [books, setBooks] = useState([])
@@ -402,12 +402,14 @@ function MonthCovers({ sessions, days: dayTotals, goalSec }) {
   const lead = (first.getDay() + 6) % 7
   const count = Math.round((nextMonth - first) / 864e5)
   const cells = [...Array(lead).fill(null), ...Array.from({ length: count }, (_, i) => addDays(first, i))]
-  while (cells.length % 7) cells.push(null)
-  const weeks = Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7))
   const todayKey = dayKey()
-  // nur Bücher, in denen an dem Tag mindestens so lange gelesen wurde wie das Tagesziel
-  const entries = k => [...(days.get(k)?.values() ?? [])].filter(e => e.read + e.listen >= goalSec)
-    .sort((a, b) => (b.read + b.listen) - (a.read + a.listen))
+  // Bücher, in denen an dem Tag mindestens so lange gelesen wurde wie das Tagesziel –
+  // wurde das Ziel nur mit mehreren Büchern zusammen erreicht: das meistgelesene
+  const entries = k => {
+    const all = [...(days.get(k)?.values() ?? [])].sort((a, b) => (b.read + b.listen) - (a.read + a.listen))
+    const enough = all.filter(e => e.read + e.listen >= goalSec)
+    return enough.length ? enough : all.slice(0, 1)
+  }
   const monthName = first.toLocaleDateString('de-DE', first.getFullYear() === new Date().getFullYear() ? { month: 'long' } : { month: 'long', year: 'numeric' })
   const readDays = cells.filter(d => d && total(dayTotals[dayKey(d)]) >= goalSec).length
 
@@ -421,29 +423,20 @@ function MonthCovers({ sessions, days: dayTotals, goalSec }) {
           <button className="icon-btn small" onClick={() => setOffset(o => Math.min(0, o + 1))} disabled={offset === 0} aria-label="Nächster Monat"><Icon name="back" size={16} style={{ transform: 'scaleX(-1)' }} /></button>
         </div>
       </div>
-      <div className="month-shelf">
-        <div className="month-week month-wds" aria-hidden="true">{DAY_NAMES.map(d => <span key={d}>{d}</span>)}</div>
-        {weeks.map((week, w) => {
-          const filled = week.map(d => {
-            const k = d && dayKey(d)
-            const goal = !!d && total(dayTotals[k]) >= goalSec
-            return { d, k, goal, list: goal ? entries(k) : [] }
-          })
-          const hasBooks = filled.some(x => x.list.length)
+      <div className="month-grid">
+        {DAY_NAMES.map(d => <span key={d} className="month-wd" aria-hidden="true">{d}</span>)}
+        {cells.map((d, i) => {
+          if (!d) return <span key={'x' + i} />
+          const k = dayKey(d)
+          const list = total(dayTotals[k]) >= goalSec ? entries(k) : []
           return (
-            <div key={w} className={`month-week ${hasBooks ? 'has-books' : ''}`}>
-              {filled.map(({ d, k, goal, list }, i) => (
-                <button key={i} className={`month-day ${k === todayKey ? 'today' : ''}`} disabled={!list.length} onClick={() => setOpenDay(k)}
-                  aria-label={d ? `${d.getDate()}.${list.length ? ': ' + list.map(e => e.book.title).join(', ') : goal ? ': Ziel erreicht' : ''}` : undefined} aria-hidden={!d}>
-                  <span className={`month-books ${list.length > 2 ? 'many' : list.length === 2 ? 'two' : ''}`}>
-                    {/* ab drei Büchern überlappen sie – das meistgelesene steht vorn */}
-                    {list.slice(0, 4).reverse().map(e => <span key={e.book.id} className="month-book-cover"><Cover book={e.book} /></span>)}
-                    {goal && !list.length && <i className="month-dot" />}
-                  </span>
-                  <span className="month-num">{d && <span>{d.getDate()}</span>}</span>
-                </button>
-              ))}
-            </div>
+            <button key={k} className={`month-day ${k === todayKey ? 'today' : ''}`} disabled={!list.length} onClick={() => setOpenDay(k)}
+              aria-label={`${d.getDate()}.${list.length ? ': ' + list.map(e => e.book.title).join(', ') : ''}`}>
+              <span className="month-num">{d.getDate()}</span>
+              <span className="month-books">
+                {list.slice(0, 3).reverse().map(e => <span key={e.book.id} className="month-book-cover"><Cover book={e.book} /></span>)}
+              </span>
+            </button>
           )
         })}
       </div>

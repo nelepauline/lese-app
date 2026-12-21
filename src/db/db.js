@@ -146,7 +146,7 @@ export async function unloadFile(id) {
   await tx.done
 }
 
-// Regal: 'reading' (Lese ich) | 'want' (Will ich lesen); „Gelesen“ = read
+// Regal: 'reading' (Lese ich) | 'want' (Will ich lesen) | 'paused' (Pausiert); „Gelesen“ = read
 export async function setShelf(id, shelf) {
   await updateBook(id, { shelf, shelfAt: Date.now() })
 }

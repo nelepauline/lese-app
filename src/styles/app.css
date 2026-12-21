@@ -247,6 +247,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
   padding: 10px 4px; border-radius: 10px; border: 1px solid var(--line);
   background: var(--bg); font-size: 15px;
 }
+.font-grid .wide { grid-column: 1 / -1; }
 .font-grid button.active, .option-grid button.active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .stepper {
   display: flex; align-items: center; justify-content: space-between;
@@ -1236,7 +1237,7 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
   .continue-where { font-size: 15px; margin-bottom: 12px; }
   .continue-text .progress-bar { height: 6px; }
   .library-tools { justify-content: space-between; margin-bottom: 28px; }
-  .library-tools .segmented { flex: 0 1 440px; max-width: 440px; }
+  .library-tools .segmented { flex: 0 1 auto; max-width: none; }
 }
 
 /* Dunkel = gemütliche Leseecke: warmes Licht oben wie von einer Leselampe,
@@ -1281,39 +1282,26 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .today-streak b { font-family: var(--font-book); font-weight: 500; font-size: 19px; }
 .stats .week-chart + .legend { margin-top: 6px; }
 .week-label.today { color: var(--accent); font-weight: 600; }
-/* Monatskalender: jede Woche ein Regalbrett */
-.month-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 0 4px; margin-top: 8px; position: relative; }
-.month-wds { margin: 0; font-size: 11px; color: var(--muted); text-align: center; }
-.month-week:not(.month-wds) { border-radius: 0 0 3px 3px; background: linear-gradient(var(--shelf-top) 0 18px, var(--shelf-front) 18px) bottom / 100% 22px no-repeat; padding-bottom: 4px; }
-.month-week:not(.month-wds)::after { content: ''; position: absolute; left: 4px; right: 4px; bottom: -5px; height: 5px; background: linear-gradient(rgba(40, 25, 10, .16), transparent); pointer-events: none; }
-.month-day { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; padding: 0; border: 0; background: none; color: inherit; }
-.month-day:disabled { cursor: default; opacity: 1; }
-.month-books { display: flex; align-items: flex-end; justify-content: center; height: 6px; padding: 0 2px; }
-.has-books .month-books { height: 62px; }
-.month-book-cover { flex: 0 0 38px; }
-.month-books.many .month-book-cover { flex: 0 1 28px; min-width: 0; }
-.month-books.many .month-book-cover:last-child { flex-shrink: 0; }
-.month-book-cover .cover { display: block; width: 38px; height: 57px; aspect-ratio: auto; object-fit: cover; border-radius: 2px 2px 0 0; box-shadow: -1px 0 3px rgba(0, 0, 0, .3); }
-.month-books.many .cover { width: 28px; height: 42px; }
+/* Monatskalender: gleichfarbige Kacheln, alle Cover gleich groß */
+.month-grid { --mc: 30px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.month-wd { text-align: center; font-size: 11px; color: var(--muted); padding-bottom: 2px; }
+.month-day {
+  display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: 3px 0 4px;
+  height: calc(var(--mc) * 1.5 + 25px); border: 0; border-radius: 9px; background: color-mix(in srgb, var(--surface-2) 65%, var(--surface)); color: var(--fg);
+}
+.month-day:disabled { cursor: default; opacity: 1; color: var(--muted); }
+.month-num { align-self: flex-start; margin-left: 3px; padding: 0 3px; border-radius: 7px; font-size: 11px; line-height: 15px; font-variant-numeric: tabular-nums; }
+.month-day.today .month-num { padding: 0 5px; font-weight: 600; background: var(--accent); color: var(--accent-fg); }
+.month-books { display: flex; justify-content: center; }
+.month-book-cover { flex: none; width: var(--mc); height: calc(var(--mc) * 1.5); }
+/* mehrere Bücher: hintereinander, das vordere steht rechts */
+.month-book-cover + .month-book-cover { margin-left: calc(var(--mc) * -.68); }
+.month-book-cover:first-child:nth-last-child(3) ~ .month-book-cover { margin-left: calc(var(--mc) * -.8); }
+.month-book-cover .cover { display: block; width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover; border-radius: 2px; box-shadow: 0 0 0 1px var(--surface), 0 2px 4px rgba(0, 0, 0, .3); }
 .month-book-cover .cover-placeholder { padding: 2px; }
 .month-book-cover .cover-title { font-size: 6px; }
 .month-book-cover .cover-author { display: none; }
-.month-books.two { gap: 1px; padding: 0; }
-.month-books.two .month-book-cover { flex-basis: 23px; }
-.month-books.two .cover { width: 23px; height: 35px; }
-.month-dot { width: 6px; height: 6px; border-radius: 50%; margin-bottom: 4px; background: var(--accent); }
-.month-num { height: 18px; display: grid; place-items: center; font-size: 11px; font-variant-numeric: tabular-nums; color: #3f2a18; }
-[data-theme="dark"] .month-num { color: #fff3e2; }
-.month-day.today .month-num > span { min-width: 20px; padding: 0 5px; border-radius: 8px; line-height: 15px; font-weight: 600; text-align: center; background: var(--accent); color: var(--accent-fg); }
-@media (min-width: 640px) {
-  .has-books .month-books { height: 94px; }
-  .month-book-cover { flex-basis: 58px; }
-  .month-book-cover .cover { width: 58px; height: 87px; }
-  .month-books.two .month-book-cover { flex-basis: 40px; }
-  .month-books.two .cover { width: 40px; height: 60px; }
-  .month-books.many .month-book-cover { flex-basis: 42px; }
-  .month-books.many .cover { width: 42px; height: 63px; }
-}
+@media (min-width: 640px) { .month-grid { --mc: 54px; gap: 6px; } }
 .top-books li { display: flex; align-items: center; gap: 12px; }
 .top-book-cover { width: 38px; aspect-ratio: 2 / 3; flex-shrink: 0; }
 .top-book-cover .cover-placeholder { padding: 2px; }
@@ -1362,4 +1350,7 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 @media (max-width: 430px) {
   .library-tools { gap: 6px; }
   .library-tools .shelf-tabs button { padding-left: 5px; padding-right: 5px; font-size: 13px; gap: 3px; }
+  /* mit „Pausiert“ sind es vier: Anzahl nur am offenen Reiter */
+  .shelf-tabs:has(button:nth-child(4)) button:not(.active) .tab-count { display: none; }
+  .library-tools .shelf-tabs:has(button:nth-child(4)) button { padding-left: 3px; padding-right: 3px; font-size: 12.5px; }
 }
