@@ -1227,7 +1227,17 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .continue-title { font-size: 18px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .continue-where { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 6px; }
 .continue-text .progress-bar { display: block; flex: none; height: 4px; }
-@media (min-width: 640px) { .continue-card { max-width: 520px; } }
+/* iPad und Mac: Karte und Reiter gehen von Rand zu Rand, in einer Linie mit Überschrift und Knöpfen */
+@media (min-width: 640px) {
+  .continue-card { gap: 22px; padding: 18px 24px 18px 18px; margin-bottom: 22px; border-radius: 20px; }
+  .continue-cover { width: 84px; }
+  .continue-label { font-size: 13px; }
+  .continue-title { font-size: 24px; }
+  .continue-where { font-size: 15px; margin-bottom: 12px; }
+  .continue-text .progress-bar { height: 6px; }
+  .library-tools { justify-content: space-between; margin-bottom: 28px; }
+  .library-tools .segmented { flex: 0 1 440px; max-width: 440px; }
+}
 
 /* Dunkel = gemütliche Leseecke: warmes Licht oben wie von einer Leselampe,
    Karte leicht getönt, Regalbretter mit heller Kante wie echtes Holz */
@@ -1348,3 +1358,8 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .day-books .month-book { grid-column: 1 / -1; display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: inherit; text-align: left; }
 .read-shelf > p { margin: 14px 0 0; }
 .finished-num { font-size: 40px; font-weight: 700; line-height: 1; color: var(--accent); letter-spacing: -.02em; margin: 2px 0; }
+/* iPhone: alle drei Reiter mit Anzahl passen nebeneinander */
+@media (max-width: 430px) {
+  .library-tools { gap: 6px; }
+  .library-tools .shelf-tabs button { padding-left: 5px; padding-right: 5px; font-size: 13px; gap: 3px; }
+}

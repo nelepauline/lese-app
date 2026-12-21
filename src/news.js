@@ -3,6 +3,11 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.7', date: '2026-12-21', items: [
+      'Die Bibliothek ist auf Mac und iPad besser aufgeteilt: Karte, Reiter und Knöpfe liegen jetzt auf einer Linie.',
+    ],
+  },
+  {
     version: '1.6', date: '2026-12-21', items: [
       'Deine gelesenen Bücher stehen in der Statistik jetzt in einem Bücherschrank, mit einem Fach pro Monat.',
       'Der Monatskalender ist jetzt ein Regal: Jede Woche ist ein Brett, darauf stehen die Bücher, die du an dem Tag gelesen hast.',
