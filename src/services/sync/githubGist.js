@@ -61,19 +61,33 @@ export function emptyData() {
   return { app: 'lesezeit', version: 1, books: {} }
 }
 
+const KOREADER_FILE = /^lesezeit-koreader-.+\.json$/
+
+async function parseFile(f) {
+  let text = f.content
+  if (f.truncated && f.raw_url) text = await (await fetch(f.raw_url, { cache: 'no-store' })).text()
+  try {
+    const data = JSON.parse(text)
+    return data && typeof data === 'object' ? data : null
+  } catch {
+    return null
+  }
+}
+
+// → { data: Hauptdatei, koreader: [Dateien der KOReader-Geräte] }
 export async function read(token, id) {
   if (!id) throw new SyncError('notfound', 'Kein Gist.')
   const g = await gh(token, `/gists/${id}`)
   const f = g.files?.[FILE]
   if (!f) throw new SyncError('notfound', 'Datei fehlt.')
-  let text = f.content
-  if (f.truncated && f.raw_url) text = await (await fetch(f.raw_url, { cache: 'no-store' })).text()
-  try {
-    const data = JSON.parse(text)
-    return data && typeof data === 'object' ? data : emptyData()
-  } catch {
-    return emptyData()
+  const koreader = []
+  for (const [name, file] of Object.entries(g.files)) {
+    if (!KOREADER_FILE.test(name)) continue
+    // Ein Problem mit der Kindle-Datei darf den normalen Abgleich nie stören
+    const data = await parseFile(file).catch(() => null)
+    if (data?.deviceId && data.books) koreader.push(data)
   }
+  return { data: (await parseFile(f)) ?? emptyData(), koreader }
 }
 
 export async function write(token, id, data) {

@@ -4,3 +4,5 @@ dist/
 *.local
 testdaten/readaloud-test.epub
 testdaten/aligned/
+# GitHub-Schlüssel für den Kindle – niemals hochladen!
+koreader/**/token.txt

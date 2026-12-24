@@ -12,6 +12,7 @@
 //    Hauptdatei, das Bild selbst im zweiten Gist.
 //  - Markier-Kategorien und Tagesziel: die neueste Änderung gewinnt.
 //  - Lese-/Hörzeit: jedes Gerät schreibt nur seinen eigenen Eintrag.
+//  - KOReader (Kindle): legt eine eigene Datei daneben, siehe services/koreader/.
 //
 // Ablauf: gelesen wird beim Start, beim Zurückkehren in die App und beim
 // Öffnen eines Buchs. Geschrieben wird gesammelt (höchstens alle 30 Sek.)
@@ -26,6 +27,7 @@ import { mergeRemoteVocab } from '../vocab.js'
 import { viewsForSync, applyRemoteViews } from '../views.js'
 import { localStatsForSync, goalForSync, applyRemoteStats, setStatsSyncHook } from '../stats.js'
 import { registerSyncTarget } from '../progress.js'
+import { applyKoreader } from '../koreader/koreader.js'
 import { bookKey } from './fingerprint.js'
 import * as gist from './githubGist.js'
 
@@ -74,6 +76,8 @@ let state = {
   syncing: false,
   lastSyncAt: load(LAST_KEY, 0),
   error: null,
+  koreader: [],     // verbundene KOReader-Geräte { id, name, at }
+  koMissing: 0,     // Kindle-Markierungen, deren Text im Buch nicht gefunden wurde
   dataVersion: 0,   // zählt hoch, wenn der Abgleich Bücher auf diesem Gerät geändert hat
 }
 const listeners = new Set()
@@ -114,17 +118,17 @@ async function doSync() {
   clearTimeout(timer); timer = null
   setState({ syncing: true })
   try {
-    let remote
+    let remote, koreader
     try {
-      remote = await gist.read(conf.token, conf.gistId)
+      ({ data: remote, koreader } = await gist.read(conf.token, conf.gistId))
     } catch (err) {
       if (err.code !== 'notfound') throw err
       conf = { ...conf, gistId: await gist.findOrCreate(conf.token) }
       save(CONF_KEY, conf)
-      remote = await gist.read(conf.token, conf.gistId)
+      ({ data: remote, koreader } = await gist.read(conf.token, conf.gistId))
     }
     const tombs = load(TOMB_KEY, {})
-    const { changed, localChanged } = await merge(remote, tombs)
+    const { changed, localChanged } = await merge(remote, tombs, koreader)
     if (changed) await gist.write(conf.token, conf.gistId, remote)
     if (localChanged) setState({ dataVersion: state.dataVersion + 1 })
     // nur die verarbeiteten Löschvermerke entfernen
@@ -161,7 +165,8 @@ const blobToDataUrl = blob => new Promise((res, rej) => {
 })
 const dataUrlToBlob = async url => (await fetch(url)).blob()
 
-async function merge(remote, tombs) {
+async function merge(remote, tombs, koreader = []) {
+  let koMissing = 0
   remote.app = 'lesezeit'
   remote.version = 1
   remote.books ??= {}
@@ -286,6 +291,18 @@ async function merge(remote, tombs) {
       }
     } else if (rc > lc && (!entry.cover?.shared || book.remoteOnly)) {
       coverDownloads.push({ book, key, updatedAt: rc })
+    }
+
+    // Markierungen und Lesestand aus KOReader (Kindle) übernehmen
+    if (koreader.length && hasFile && book.type === 'epub') {
+      try {
+        const ko = await applyKoreader({ files: koreader, book, key, entry, tombs, localProgress: progress[book.id] })
+        if (ko.changed) changed = true
+        if (ko.localChanged) localChanged = true
+        koMissing += ko.missing
+      } catch (err) {
+        console.warn('KOReader: Buch konnte nicht übernommen werden', book.title, err)
+      }
     }
 
     // Position: die neuere gewinnt
@@ -434,6 +451,7 @@ async function merge(remote, tombs) {
   }
   // Neue Bücher: Position und Markierungen kommen beim nächsten Abgleich → gleich hinterher
   if (newHere) scheduleSync(3000)
+  setState({ koreader: koreader.map(f => ({ id: f.deviceId, name: f.device ?? 'KOReader', at: f.updatedAt })), koMissing })
   return { changed, localChanged }
 }
 
@@ -499,7 +517,7 @@ export function disconnect() {
   save(CONF_KEY, null)
   save(TOMB_KEY, null)
   save(LAST_KEY, null)
-  setState({ connected: false, login: null, lastSyncAt: 0, error: null })
+  setState({ connected: false, login: null, lastSyncAt: 0, error: null, koreader: [], koMissing: 0 })
 }
 
 export function renameDevice(name) {

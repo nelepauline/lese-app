@@ -77,6 +77,13 @@ export function SyncSection() {
         </div>
         <p className="muted small">Öffnest du ein Buch, das auf einem anderen Gerät an einer anderen Stelle ist,
           fragt die App, ob du dorthin springen möchtest.</p>
+        {s.koreader.map(k => (
+          <p key={k.id} className="small">📖 {k.name} · zuletzt übertragen {timeAgo(k.at)}</p>
+        ))}
+        {s.koMissing > 0 && (
+          <p className="muted small">{s.koMissing === 1 ? '1 Markierung' : `${s.koMissing} Markierungen`} vom Kindle
+            ließ{s.koMissing === 1 ? '' : 'en'} sich im Buch nicht wiederfinden – meist ist es dort eine andere Ausgabe.</p>
+        )}
       </div>
   )
 }

@@ -4,16 +4,13 @@ Notizen für die nächsten Änderungen. Erledigtes einfach abhaken (`[x]`).
 
 ## Offen
 
-- [ ] **KOReader (Kindle) verbinden** – am 21.12.2026 erst mal zurückgestellt
-  Lesestand zwischen Lesezeit und KOReader abgleichen.
-  - Der offizielle Server `sync.koreader.rocks` hat im Quellcode keine Freigabe für Web-Apps (CORS)
-    → eigener kleiner Vermittler (z. B. Cloudflare Worker, kostenloses Konto nötig), der dieselbe
-    Schnittstelle spricht: `/users/create`, `/users/auth`, `/syncs/progress`. In KOReader als
-    eigenen Server eintragen.
-  - Buch erkennen: MD5 über je 1024 Bytes an den Stellen 256, 1024, 4096 … (`util.partialMD5`) –
-    braucht dieselbe Datei; für Storyteller-Versionen Zuordnung von Hand
-  - Position: `percentage` plus XPointer (`/body/DocFragment[n]/…`, n = Kapiteldatei ab 1) ↔ CFI,
-    sonst nach Prozent. Markierungen kommen nicht mit.
+- [ ] **KOReader (Kindle) verbinden** – Schritt 1 gebaut am 24.12.2026
+  Eigene KOReader-Erweiterung (`koreader/lesezeit.koplugin`), schreibt in eine eigene Datei im
+  Abgleich-Gist; übernommen wird sie in `src/services/koreader/`. Kein eigener Server nötig.
+  - [x] Schritt 1: Kindle → App (Markierungen, Notizen, Lesestand)
+  - [ ] Auf dem echten Kindle testen
+  - [ ] Schritt 2: App → Kindle (CFI in XPointer umrechnen, zur Sicherheit Text suchen)
+  - [ ] Schritt 3: Farben ↔ Kategorien, Gelöschtes auf beiden Seiten entfernen
 
 - [x] **Markieren: Kategorie-Leiste größer machen** – erledigt: großes Feld von unten mit Farbflächen
   Die Leiste mit den Kategorien (erscheint, wenn man Text markiert) soll größere, besser

@@ -101,6 +101,7 @@ const SECTIONS = [
     title: 'Geräte, Hardcover & Sicherung', icon: '🔄', items: [
       ['Geräte abgleichen', 'Einstellungen → mit GitHub verbinden. Abgeglichen werden Position, Lesezeichen, Markierungen, Bilder, Cover, Regale, „Gelesen“, Ansicht, Vokabeln, Statistik. Bücher anderer Geräte erscheinen ausgegraut („Auf Mac“).'],
       ['Wann wird abgeglichen?', 'Beim Öffnen der App, beim Verlassen eines Buchs oder der App – und beim Lesen alle paar Minuten.'],
+      ['Kindle mit KOReader', 'Mit der Lesezeit-Erweiterung für KOReader kommen Markierungen, Notizen und Lesestand vom Kindle in die App (bisher nur in diese Richtung). Auf dem Kindle: Werkzeuge → „Lesezeit“ → „Jetzt übertragen“. Die Markierungen stehen bei „Einfach markiert“. Am besten auf beiden dieselbe EPUB-Datei verwenden. In der App Geändertes oder Gelöschtes bleibt so; auf dem Kindle Gelöschtes bleibt in der App stehen.'],
       ['Hardcover', 'Einstellungen → Hardcover verbinden, beim Buch „…“ → „Hardcover“ verknüpfen. Fortschritt wird beim Verlassen des Buchs (bzw. Pause im Hörbuch) gesendet, beim Lesen alle 10 Min. Zitate und Momente nur für Follower.'],
       ['Datensicherung', 'Einstellungen → „Sicherung erstellen“ (ohne Buchdateien, auf Wunsch mit Anmeldungen) und „Wiederherstellen“.'],
       ['Speicherplatz', 'Einstellungen zeigt, wie viel Platz Hörbücher, E-Books und Cover belegen, zusammengezählt aus den gespeicherten Dateien.'],

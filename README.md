@@ -177,6 +177,7 @@ einem anderen Gerät an einer anderen Stelle ist, fragt die App, ob du dorthin s
   („Lesezeit – Synchronisation“, bitte nicht löschen). Die Bücher selbst werden **nicht** hochgeladen.
 - Dasselbe Buch wird auf allen Geräten an der Datei erkannt – also überall dieselbe Datei verwenden.
 - Eigene Cover und Bilder liegen in einem zweiten privaten Gist („Lesezeit – eigene Cover“).
+- Kindle mit KOReader verbinden: siehe [koreader/ANLEITUNG.md](koreader/ANLEITUNG.md).
 - Schlüssel verloren oder abgelaufen? Einfach einen neuen erstellen und neu verbinden.
 
 ---
@@ -232,6 +233,7 @@ src/
     cloud/                Dropbox: Anmeldung, Ordner lesen, Herunterladen
     progress.js           Fortschritt speichern (meldet Änderungen an den Abgleich)
     sync/                 Abgleich zwischen Geräten über einen GitHub-Gist
+    koreader/             Markierungen und Lesestand aus KOReader übernehmen
   formats/
     epub/epubInfo.js      Titel/Autor/Cover aus EPUBs lesen
     m4b/mp4.js            Kapitel/Titel/Cover aus M4B-Dateien lesen

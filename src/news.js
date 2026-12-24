@@ -3,6 +3,11 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.9', date: '2026-12-24', items: [
+      'Markierungen, Notizen und Lesestand von einem Kindle mit KOReader kommen jetzt in die App (mit der Lesezeit-Erweiterung für KOReader).',
+    ],
+  },
+  {
     version: '1.8', date: '2026-12-21', items: [
       'Der Monatskalender in der Statistik ist wieder ein normaler Kalender, mit gleich großen Covern.',
       'Neues Regal „Pausiert“ für Bücher, die gerade Pause haben (beim Buch „…“ → Regal).',
