@@ -8,6 +8,7 @@ Notizen für die nächsten Änderungen. Erledigtes einfach abhaken (`[x]`).
   Eigene KOReader-Erweiterung (`koreader/lesezeit.koplugin`), schreibt in eine eigene Datei im
   Abgleich-Gist; übernommen wird sie in `src/services/koreader/`. Kein eigener Server nötig.
   - [x] Schritt 1: Kindle → App (Markierungen, Notizen, Lesestand)
+  - [x] Lesefortschritt in der Bibliothek, Lesezeit in der Statistik (Hardcover macht das Plugin in KOReader)
   - [ ] Auf dem echten Kindle testen
   - [ ] Schritt 2: App → Kindle (CFI in XPointer umrechnen, zur Sicherheit Text suchen)
   - [ ] Schritt 3: Farben ↔ Kategorien, Gelöschtes auf beiden Seiten entfernen

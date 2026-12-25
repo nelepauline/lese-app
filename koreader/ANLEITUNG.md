@@ -1,6 +1,6 @@
 # Lesezeit auf dem Kindle (KOReader)
 
-Überträgt Markierungen, Notizen und Lesestand von EPUB-Büchern aus KOReader in die App Lesezeit.
+Überträgt Markierungen, Notizen und Lesestand von EPUB-Büchern sowie deine Lesezeit aus KOReader in die App Lesezeit.
 Bisher nur in diese Richtung: Kindle → App. An deinen Markierungen auf dem Kindle wird nichts geändert.
 
 ## Einmal einrichten
@@ -19,7 +19,14 @@ Bisher nur in diese Richtung: Kindle → App. An deinen Markierungen auf dem Kin
   Ohne WLAN merkt sich die Erweiterung alles und holt es nach.
 - In der App erscheint alles beim nächsten Abgleich – auf einem Gerät, das die Buchdatei hat.
 
+## Neue Version der Erweiterung
+Den Ordner `lesezeit.koplugin` auf dem Kindle durch den neuen ersetzen und KOReader neu starten.
+Der Schlüssel bleibt gespeichert.
+
 ## Gut zu wissen
+- Die Lesezeit kommt aus der Lesestatistik von KOReader (Werkzeuge → Lesestatistik, muss eingeschaltet sein).
+  Übertragen werden die Zeiten **aller** Bücher dort, mit Titel. Im Kalender erscheint höchstens das letzte Jahr.
+- An Hardcover wird vom Kindle-Stand nichts geschickt.
 - Am besten liegt auf Kindle und in der App **dieselbe EPUB-Datei**. Sonst wird über Titel und
   Autor/in zugeordnet und der markierte Text gesucht.
 - Markierungen landen in der Kategorie „Einfach markiert“. Was du in der App änderst oder löschst, bleibt so.

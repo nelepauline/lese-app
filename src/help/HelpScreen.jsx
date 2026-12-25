@@ -94,14 +94,15 @@ const SECTIONS = [
       ['Bücherschrank', 'Ganz unten stehen die Bücher, die du selbst als gelesen markiert hast, mit einem Fach pro Monat. Fach antippen zeigt deine Bücher und Markierungen. In leeren Monaten steht eine Pflanze.'],
       ['Tagesziel', 'In den Einstellungen änderbar. Ein Tag zählt für den Streak, wenn du so lange gelesen oder gehört hast. Tage und Bücher unter dem Ziel erscheinen nicht in den Ansichten der Statistik; in den Summen unter „Mehr Zahlen“ zählt jede Minute.'],
       ['Lesetempo', 'Wird beim Umblättern gemessen (Seiten pro Stunde) – steht bei „Zahlen“.'],
-      ['Alle Geräte', 'Die Lesezeit aller Geräte wird zusammengezählt.'],
+      ['Alle Geräte', 'Die Lesezeit aller Geräte wird zusammengezählt, auch vom Kindle mit KOReader (dort muss die Lesestatistik eingeschaltet sein).'],
     ],
   },
   {
     title: 'Geräte, Hardcover & Sicherung', icon: '🔄', items: [
       ['Geräte abgleichen', 'Einstellungen → mit GitHub verbinden. Abgeglichen werden Position, Lesezeichen, Markierungen, Bilder, Cover, Regale, „Gelesen“, Ansicht, Vokabeln, Statistik. Bücher anderer Geräte erscheinen ausgegraut („Auf Mac“).'],
       ['Wann wird abgeglichen?', 'Beim Öffnen der App, beim Verlassen eines Buchs oder der App – und beim Lesen alle paar Minuten.'],
-      ['Kindle mit KOReader', 'Mit der Lesezeit-Erweiterung für KOReader kommen Markierungen, Notizen und Lesestand vom Kindle in die App (bisher nur in diese Richtung). Auf dem Kindle: Werkzeuge → „Lesezeit“ → „Jetzt übertragen“. Die Markierungen stehen bei „Einfach markiert“. Am besten auf beiden dieselbe EPUB-Datei verwenden. In der App Geändertes oder Gelöschtes bleibt so; auf dem Kindle Gelöschtes bleibt in der App stehen.'],
+      ['Kindle mit KOReader', 'Mit der Lesezeit-Erweiterung für KOReader kommen Markierungen, Notizen, Lesefortschritt und Lesezeit vom Kindle in die App (bisher nur in diese Richtung). Auf dem Kindle: Werkzeuge → „Lesezeit“ → „Jetzt übertragen“. Die Markierungen stehen bei „Einfach markiert“. Am besten auf beiden dieselbe EPUB-Datei verwenden. In der App Geändertes oder Gelöschtes bleibt so; auf dem Kindle Gelöschtes bleibt in der App stehen.'],
+      ['Fortschritt vom Kindle', 'Hast du zuletzt auf dem Kindle gelesen, zeigt die Bibliothek diesen Stand. Beim Öffnen fragt die App, ob du dorthin springen möchtest. An Hardcover schickt Lesezeit den Kindle-Stand nicht – das macht das Hardcover-Plugin in KOReader.'],
       ['Hardcover', 'Einstellungen → Hardcover verbinden, beim Buch „…“ → „Hardcover“ verknüpfen. Fortschritt wird beim Verlassen des Buchs (bzw. Pause im Hörbuch) gesendet, beim Lesen alle 10 Min. Zitate und Momente nur für Follower.'],
       ['Datensicherung', 'Einstellungen → „Sicherung erstellen“ (ohne Buchdateien, auf Wunsch mit Anmeldungen) und „Wiederherstellen“.'],
       ['Speicherplatz', 'Einstellungen zeigt, wie viel Platz Hörbücher, E-Books und Cover belegen, zusammengezählt aus den gespeicherten Dateien.'],

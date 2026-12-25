@@ -1,5 +1,6 @@
 // Bibliothek: alle Bücher und Hörbücher mit Cover, Titel, Autor und Fortschritt.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { withKindleProgress } from '../services/koreader/kindle.js'
 import { listBooks, getAllProgress, deleteBook, setRead, setShelf, updateBook, unloadFile } from '../db/db.js'
 import NewsCard from '../components/NewsCard.jsx'
 import Progress from '../components/Progress.jsx'
@@ -218,7 +219,7 @@ export default function Library() {
     const rank = b => b.lastOpenedAt || (b.fileStored === false ? 0 : b.addedAt)
     combined.sort((a, b) => (rank(b) - rank(a)) || a.title.localeCompare(b.title, 'de'))
     setBooks(combined)
-    setProgress(prog)
+    setProgress(withKindleProgress(prog))   // auf dem Kindle weitergelesen? Dann zählt dieser Stand
   }, [])
 
   useEffect(() => { refresh() }, [refresh, cloud.version, sync.dataVersion])

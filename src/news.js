@@ -3,6 +3,13 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.10', date: '2026-12-25', items: [
+      'Lesefortschritt vom Kindle steht jetzt direkt in der Bibliothek.',
+      'Lesezeit vom Kindle zählt für Tagesziel, Streak, Kalender und Statistik – auch rückwirkend.',
+      'Dafür die Lesezeit-Erweiterung auf dem Kindle einmal neu kopieren.',
+    ],
+  },
+  {
     version: '1.9', date: '2026-12-24', items: [
       'Markierungen, Notizen und Lesestand von einem Kindle mit KOReader kommen jetzt in die App (mit der Lesezeit-Erweiterung für KOReader).',
     ],

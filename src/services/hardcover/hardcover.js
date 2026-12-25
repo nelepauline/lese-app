@@ -10,6 +10,7 @@ import { useSyncExternalStore } from 'react'
 import * as api from './api.js'
 import { getBook, updateBook, getProgress, listHighlights, putHighlight, getHighlight } from '../../db/db.js'
 import { registerSyncTarget } from '../progress.js'
+import { newerKindleProgress } from '../koreader/kindle.js'
 import { reactionEmoji, REACTIONS, getCategoryData } from '../highlights.js'
 
 const USER_KEY = 'lese-app:hc-user'        // { id, username }
@@ -144,6 +145,9 @@ export async function pushProgress(bookId, { force = false } = {}) {
   if (!progress) { if (force) report(book, 'nicht gesendet – noch kein Fortschritt gespeichert', { skipped: true }); return }
   lastPush.set(bookId, Date.now())
   backfillJournal(bookId).catch(fail)
+  // Den Kindle-Stand meldet das Hardcover-Plugin in KOReader selbst. Hier nur
+  // aufpassen, dass ein älterer Stand aus der App ihn nicht überschreibt.
+  if (newerKindleProgress(bookId, progress)) return report(book, 'nicht gesendet – auf dem Kindle wurde zuletzt gelesen', { skipped: true })
   const user = await ensureUser()
   let st = await cachedState(user.id, link.bookId, force)
   if (!st || st.statusId !== 2 || !st.read) st = await cachedState(user.id, link.bookId, true)

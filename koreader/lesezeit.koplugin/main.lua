@@ -1,5 +1,5 @@
 --[[
-Lesezeit für KOReader: überträgt Markierungen, Notizen und Lesestand (EPUB)
+Lesezeit für KOReader: überträgt Markierungen, Notizen, Lesestand (EPUB) und Lesezeit
 in den privaten GitHub-Gist, den die App Lesezeit für den Geräte-Abgleich nutzt.
 
 - Schreibt nur in eine EIGENE Datei im Gist (lesezeit-koreader-<Gerät>.json).
@@ -215,6 +215,66 @@ function Lesezeit:snapshot()
     return true
 end
 
+-- ---- Lesezeit aus der KOReader-Statistik ----
+-- KOReader führt je Seite Buch, Startzeit und Dauer. Daraus werden Summen je Tag
+-- und Buch sowie zusammenhängende Zeiträume (höchstens ein Jahr zurück).
+-- Nur lesen: An der Statistik von KOReader wird nichts verändert.
+local SESSION_GAP = 3 * 60
+local SESSION_DAYS = 366
+
+local function readStats()
+    local path = DataStorage:getSettingsDir() .. "/statistics.sqlite3"
+    if lfs.attributes(path, "mode") ~= "file" then return nil end
+    local conn = require("lua-ljsqlite3/init").open(path)
+    local ok, stats = pcall(function()
+        local days, books, sessions = {}, {}, {}
+        local r = conn:exec([[
+            SELECT strftime('%Y-%m-%d', start_time, 'unixepoch', 'localtime') AS day, sum(duration)
+            FROM page_stat_data GROUP BY day ORDER BY day;]])
+        for i = 1, r and #r[1] or 0 do days[i] = { r[1][i], tonumber(r[2][i]) } end
+        r = conn:exec([[
+            SELECT book.id, book.title, sum(p.duration)
+            FROM page_stat_data p JOIN book ON book.id = p.id_book GROUP BY book.id ORDER BY book.id;]])
+        for i = 1, r and #r[1] or 0 do
+            books[i] = { tostring(tonumber(r[1][i])), r[2][i] or "", tonumber(r[3][i]) }
+        end
+        r = conn:exec(string.format([[
+            SELECT id_book, start_time, duration FROM page_stat_data
+            WHERE start_time > %d AND duration > 0 ORDER BY start_time;]], os.time() - SESSION_DAYS * 86400))
+        for i = 1, r and #r[1] or 0 do
+            local id, from = tostring(tonumber(r[1][i])), tonumber(r[2][i])
+            local to = from + tonumber(r[3][i])
+            local last = sessions[#sessions]
+            if last and last[1] == id and from - last[3] < SESSION_GAP then
+                last[3] = math.max(last[3], to)
+            else
+                table.insert(sessions, { id, from, to })
+            end
+        end
+        return { days = days, books = books, sessions = sessions }
+    end)
+    conn:close()
+    if not ok then logger.warn("Lesezeit: Statistik", stats) return nil end
+    return stats
+end
+
+-- true = neue Lesezeit zum Hochladen
+function Lesezeit:snapshotStats()
+    -- Zeit der laufenden Sitzung erst von KOReader speichern lassen
+    -- (die gerade offene Seite kommt beim nächsten Mal dazu)
+    local plugin = self.ui.statistics
+    if self.ui.document and plugin and plugin.insertDB then pcall(plugin.insertDB, plugin) end
+    local ok, stats = pcall(readStats)
+    if not ok or not stats or #stats.days == 0 then return false end
+    local fp = rapidjson.encode(stats)
+    if store:readSetting("stats_sum") == fp then return false end
+    store:saveSetting("stats_sum", fp)
+    store:saveSetting("stats", stats)
+    store:saveSetting("pending", true)
+    store:flush()
+    return true
+end
+
 -- ---- GitHub ----
 local function request(method, path, body)
     local payload = body and rapidjson.encode(body)
@@ -272,6 +332,7 @@ function Lesezeit:upload()
         device = Device.model and ("KOReader (" .. Device.model .. ")") or "KOReader",
         updatedAt = os.time() * 1000,
         books = store:readSetting("books", {}),
+        stats = store:readSetting("stats"),
     })
     local body = { files = { ["lesezeit-koreader-" .. device_id .. ".json"] = { content = content } } }
     local id, err, code, res
@@ -297,6 +358,7 @@ end
 function Lesezeit:syncNow()
     if not store:readSetting("token") then return self:askToken() end
     self:snapshot()
+    self:snapshotStats()
     if NetworkMgr:willRerunWhenOnline(function() self:syncNow() end) then return end
     local wait = InfoMessage:new{ text = "Übertrage an Lesezeit …" }
     UIManager:show(wait)
@@ -309,9 +371,10 @@ end
 -- Still im Hintergrund: nur wenn WLAN schon an ist, nie mit Meldung
 function Lesezeit:autoSync()
     if not store:nilOrTrue("auto") then return end
-    local ok, open = pcall(self.snapshot, self)
-    if not ok then logger.warn("Lesezeit:", open) return end
-    if open and store:readSetting("token") and NetworkMgr:isOnline() then self:upload() end
+    local ok, err = pcall(self.snapshot, self)
+    if not ok then logger.warn("Lesezeit:", err) end
+    self:snapshotStats()
+    if store:isTrue("pending") and store:readSetting("token") and NetworkMgr:isOnline() then self:upload() end
 end
 
 -- ---- Ereignisse von KOReader ----

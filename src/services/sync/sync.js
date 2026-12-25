@@ -28,6 +28,7 @@ import { viewsForSync, applyRemoteViews } from '../views.js'
 import { localStatsForSync, goalForSync, applyRemoteStats, setStatsSyncHook } from '../stats.js'
 import { registerSyncTarget } from '../progress.js'
 import { applyKoreader } from '../koreader/koreader.js'
+import { setKindleProgress, kindleStats } from '../koreader/kindle.js'
 import { bookKey } from './fingerprint.js'
 import * as gist from './githubGist.js'
 
@@ -167,6 +168,7 @@ const dataUrlToBlob = async url => (await fetch(url)).blob()
 
 async function merge(remote, tombs, koreader = []) {
   let koMissing = 0
+  const kindle = {}
   remote.app = 'lesezeit'
   remote.version = 1
   remote.books ??= {}
@@ -203,7 +205,8 @@ async function merge(remote, tombs, koreader = []) {
   if (JSON.stringify(remote.stats.devices[me.id]) !== JSON.stringify(mine)) { remote.stats.devices[me.id] = mine; changed = true }
   const goal = goalForSync()
   if (goal.updatedAt > (remote.stats.goal?.updatedAt ?? 0)) { remote.stats.goal = goal; changed = true }
-  applyRemoteStats(remote.stats.devices, me.id, remote.stats.goal)
+  // Lesezeit vom Kindle zählt wie ein weiteres Gerät
+  applyRemoteStats({ ...remote.stats.devices, ...kindleStats(koreader, books) }, me.id, remote.stats.goal)
 
   for (const book of books) {
     const key = await bookKey(book)
@@ -321,6 +324,11 @@ async function merge(remote, tombs, koreader = []) {
       changed = true
     }
 
+    // Zuletzt auf dem Kindle gelesen → Stand in der Bibliothek zeigen
+    const now = entry.progress
+    if (now?.deviceId?.startsWith('ko-') && now.updatedAt > (lp?.updatedAt ?? 0))
+      kindle[book.id] = { fraction: now.fraction, chapter: '', updatedAt: now.updatedAt, device: now.device }
+
     // Markierungen: je Markierung gewinnt die neuere Änderung
     entry.highlights ??= {}
     const hls = await listHighlights(book.id)
@@ -390,6 +398,8 @@ async function merge(remote, tombs, koreader = []) {
       else await addBookmark({ id, bookId: book.id, ...r })
     }
   }
+
+  if (setKindleProgress(kindle)) localChanged = true
 
   // Ganz gelöschte Bücher vermerken
   const removed = load(REMOVED_KEY, {})
