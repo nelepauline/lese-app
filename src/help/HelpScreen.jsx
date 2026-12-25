@@ -91,7 +91,7 @@ const SECTIONS = [
     title: 'Statistik', icon: '📊', items: [
       ['Deine Lesezeit', 'Flammen-Knopf in der Bibliothek: heute und Tage in Folge, der Monat mit Covern, diese Woche und deine Bücher. „Mehr Zahlen“ aufklappen für Uhrzeiten, die letzten 18 Wochen, Summen und Lesetempo.'],
       ['Monatskalender', 'An jedem Tag mit erreichtem Tagesziel steht das Buch, das du gelesen oder gehört hast. Mehrere Bücher stehen hintereinander, das meistgelesene vorn. Tag antippen zeigt alle mit den Zeiten.'],
-      ['Bücherschrank', 'Ganz unten stehen die Bücher, die du selbst als gelesen markiert hast, mit einem Fach pro Monat. Fach antippen zeigt deine Bücher und Markierungen. In leeren Monaten steht eine Pflanze.'],
+      ['Bücherschrank', 'Ganz unten stehen die Bücher, die du selbst als gelesen markiert hast – in der App oder bei Hardcover (dafür in den Einstellungen anmelden) –, mit einem Fach pro Monat. Steht ein Buch bei Hardcover als gelesen, zählt das Datum von dort. Bücher ohne Lesedatum können nicht einsortiert werden. Fach antippen zeigt deine Bücher und Markierungen. In leeren Monaten steht eine Pflanze.'],
       ['Tagesziel', 'In den Einstellungen änderbar. Ein Tag zählt für den Streak, wenn du so lange gelesen oder gehört hast. Tage und Bücher unter dem Ziel erscheinen nicht in den Ansichten der Statistik; in den Summen unter „Mehr Zahlen“ zählt jede Minute.'],
       ['Lesetempo', 'Wird beim Umblättern gemessen (Seiten pro Stunde) – steht bei „Zahlen“.'],
       ['Alle Geräte', 'Die Lesezeit aller Geräte wird zusammengezählt, auch vom Kindle mit KOReader (dort muss die Lesestatistik eingeschaltet sein).'],

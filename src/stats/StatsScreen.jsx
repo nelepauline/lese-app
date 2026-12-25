@@ -8,6 +8,8 @@ import { navigate } from '../lib/router.js'
 import { useStats, dayKey } from '../services/stats.js'
 import { listBooks } from '../db/db.js'
 import { useSyncState } from '../services/sync/sync.js'
+import { useHardcover, readBooksCached, refreshReadBooks } from '../services/hardcover/hardcover.js'
+import { buildReadShelf } from '../services/hardcover/readShelf.js'
 import { usePrivate } from '../services/privateMode.js'
 import Cover from '../components/Cover.jsx'
 import Sheet from '../components/Sheet.jsx'
@@ -460,7 +462,7 @@ function MonthCovers({ sessions, days: dayTotals, goalSec }) {
   )
 }
 
-// ---- „Gelesen“ (nur selbst als gelesen markierte): ein Bücherschrank mit einem Fach pro Monat ----
+// ---- „Gelesen“ (selbst markiert, in der App oder auf Hardcover): ein Bücherschrank mit einem Fach pro Monat ----
 const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
 
 function ReadShelf({ showPrivate }) {
@@ -470,27 +472,23 @@ function ReadShelf({ showPrivate }) {
   const [month, setMonth] = useState(null)     // Fach mit mehreren Büchern: Liste
   const [data, setData] = useState(null)
   const { dataVersion } = useSyncState()
+  // Gelesene Bücher von Hardcover: erst der gespeicherte Stand, dann der neue
+  const { signedIn, error: hcError } = useHardcover()
+  const [hcBooks, setHcBooks] = useState(readBooksCached)
   useEffect(() => {
-    listBooks().then(books => {
-      const bySync = new Map(books.filter(b => b.syncKey).map(b => [b.syncKey, b]))
-      const seen = new Set(), list = []
-      for (const b of books) {
-        if (seen.has(b.id) || (b.private && !showPrivate)) continue
-        // Buchpaar nur einmal (mit E-Book-Cover), frühestes Datum
-        const partner = b.pair?.partnerKey ? bySync.get(b.pair.partnerKey) : null
-        const members = partner && partner.pair?.partnerKey === b.syncKey ? [b, partner] : [b]
-        members.forEach(m => seen.add(m.id))
-        const when = members.filter(m => m.read).map(m => m.readDate ?? m.readChangedAt).filter(Boolean)
-        if (!when.length) continue
-        const main = members.find(m => m.type === 'epub') ?? b
-        list.push({ book: { ...main, partner: members.find(m => m !== main) }, at: Math.min(...when) })
-      }
-      setData(list)
-    })
-  }, [showPrivate, dataVersion])
+    let alive = true
+    setHcBooks(readBooksCached())
+    refreshReadBooks().then(list => { if (alive && list) setHcBooks(list) })
+    return () => { alive = false }
+  }, [signedIn])
+  useEffect(() => {
+    let alive = true
+    listBooks().then(books => { if (alive) setData(buildReadShelf(books, hcBooks, showPrivate)) })
+    return () => { alive = false }
+  }, [showPrivate, dataVersion, hcBooks])
   if (!data) return null
-  const inYear = data.filter(x => new Date(x.at).getFullYear() === year).sort((a, b) => a.at - b.at)
-  const minYear = Math.min(thisYear, ...data.map(x => new Date(x.at).getFullYear()))
+  const inYear = data.list.filter(x => new Date(x.at).getFullYear() === year).sort((a, b) => a.at - b.at)
+  const minYear = Math.min(thisYear, ...data.list.map(x => new Date(x.at).getFullYear()))
   const months = MONTHS.map((_, m) => inYear.filter(x => new Date(x.at).getMonth() === m))
   // Datei auf diesem Gerät? (beim Buchpaar reicht eines von beiden)
   const local = open && [open, open.partner].find(b => b && b.fileStored !== false)
@@ -514,19 +512,21 @@ function ReadShelf({ showPrivate }) {
             aria-label={`${MONTHS[m]}: ${list.length ? list.map(x => x.book.title).join(', ') : 'keine Bücher'}`}>
             <span className="bookcase-books">
               {list.length
-                ? list.map(x => <span key={x.book.id} className="bookcase-book"><Cover book={x.book} /></span>)
+                ? list.map(x => <span key={x.key} className="bookcase-book"><Cover book={x.book} /></span>)
                 : <span className="bookcase-plant" aria-hidden="true"><Plant seed={year * 12 + m * 7} /></span>}
             </span>
             <span className="bookcase-label">{MONTHS[m]}</span>
           </button>
         ))}
       </div>
-      <p className="muted small">{inYear.length ? 'Fach antippen: deine Bücher und Markierungen' : 'Noch kein Buch als gelesen markiert. Das geht in der Bibliothek beim Buch über „…“ → „Gelesen“.'}</p>
+      <p className="muted small">{inYear.length ? 'Fach antippen: deine Bücher und Markierungen' : 'Noch kein Buch als gelesen markiert. Das geht in der Bibliothek beim Buch über „…“ → „Gelesen“ oder bei Hardcover.'}</p>
+      {data.undated > 0 && <p className="muted small">{data.undated === 1 ? '1 gelesenes Buch hat' : `${data.undated} gelesene Bücher haben`} bei Hardcover kein Lesedatum und {data.undated === 1 ? 'fehlt' : 'fehlen'} deshalb hier. Trag es dort nach, dann {data.undated === 1 ? 'erscheint es' : 'erscheinen sie'} im Schrank.</p>}
+      {signedIn && hcError && <p className="muted small">{hcError}</p>}
       {month != null && !open && (
         <Sheet title={`${MONTHS[month]} ${year}`} onClose={() => setMonth(null)}>
           <ul className="day-books">
             {months[month].map(x => (
-              <li key={x.book.id}>
+              <li key={x.key}>
                 <button className="month-book" onClick={() => setOpen(x.book)}>
                   <span className="day-cover"><Cover book={x.book} /></span>
                   <span className="day-info"><b>{x.book.title}</b><span className="muted small">{x.book.author}</span></span>

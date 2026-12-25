@@ -44,7 +44,7 @@ export default function ReadSheet({ book, loaded, freeSize, onOpen, onUnload, on
             <b className="read-title">{book.title}</b>
             {book.author && <span className="muted small">{book.author}</span>}
             {date && <span className="muted small">Gelesen am {new Date(date).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })}</span>}
-            {highlights && <span className="muted small">{count}</span>}
+            {highlights && !book.fromHardcover && <span className="muted small">{count}</span>}
           </div>
         </div>
         {(onOpen || onEdit) && (
@@ -56,7 +56,7 @@ export default function ReadSheet({ book, loaded, freeSize, onOpen, onUnload, on
         )}
         {highlights && (sorted.length
           ? <HighlightOverview highlights={sorted} categories={categories} onOpen={setEditing} />
-          : <p className="muted pad">In diesem Buch hast du nichts markiert.</p>)}
+          : <p className="muted pad">{book.fromHardcover ? 'Dieses Buch kommt aus deiner Hardcover-Bibliothek und liegt nicht in der App.' : 'In diesem Buch hast du nichts markiert.'}</p>)}
       </Sheet>
       {editing && (
         <HighlightSheet key={editing.id} highlight={editing} categories={categories}

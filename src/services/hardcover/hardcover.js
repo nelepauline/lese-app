@@ -51,6 +51,8 @@ export const signIn = () => api.signIn().catch(err => { fail(err); throw err })
 export function signOut() {
   api.signOut()
   save(USER_KEY, null)
+  save(READ_KEY, null)
+  readCache = { list: [], at: 0 }
   setState({ signedIn: false, user: null, error: null })
 }
 export function setOptions(patch) {
@@ -66,6 +68,31 @@ async function ensureUser() {
   save(USER_KEY, user)
   setState({ user })
   return user
+}
+
+// ---- Gelesene Bücher (für den Bücherschrank in der Statistik) ----
+// Die letzte Liste bleibt gespeichert, damit der Schrank auch offline voll ist.
+const READ_KEY = 'lese-app:hc-read'        // { list, at }
+let readCache = load(READ_KEY, { list: [], at: 0 })
+export const readBooksCached = () => (state.signedIn ? readCache.list : [])
+let readLoading = null
+// → neue Liste, oder null (nicht angemeldet, noch frisch oder Fehler)
+export function refreshReadBooks(maxAge = 5 * 60_000) {
+  if (!state.configured || !state.signedIn || Date.now() - readCache.at < maxAge) return Promise.resolve(null)
+  return readLoading ??= (async () => {
+    try {
+      const user = await ensureUser()
+      const list = await api.readBooks(user.id)
+      if (!state.signedIn) return null
+      readCache = { list, at: Date.now() }
+      save(READ_KEY, readCache)
+      return list
+    } catch (err) {
+      if (err?.code === 'offline') return null   // alter Stand bleibt sichtbar
+      fail(err)
+      return null
+    } finally { readLoading = null }
+  })()
 }
 
 // ---- Bücher verknüpfen ----

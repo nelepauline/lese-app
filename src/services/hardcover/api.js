@@ -210,6 +210,45 @@ export async function readingState(userId, bookId) {
   }
 }
 
+// Alle gelesenen Bücher (Status „Gelesen“; auch solche, die gerade noch einmal
+// gelesen werden) → [{ id, titles, author, image, finished: ['2026-03-14', …] }]
+export const READ_BOOKS_QUERY = `query ReadBooks($u: Int!, $after: Int!) {
+    user_books(
+      where: {user_id: {_eq: $u}, id: {_gt: $after}, status_id: {_in: [2, 3]}}
+      order_by: {id: asc}, limit: 100
+    ) {
+      id status_id
+      edition { title image { url } }
+      book { id title image { url } contributions { contribution author { name } } }
+      user_book_reads(where: {finished_at: {_is_null: false}}) { finished_at }
+    }
+  }`
+export async function readBooks(userId) {
+  const out = []
+  let after = 0
+  // seitenweise, bis nichts mehr kommt (Hardcover begrenzt die Menge je Anfrage)
+  for (let page = 0; page < 40; page++) {
+    const rows = (await gql(READ_BOOKS_QUERY, { u: userId, after })).user_books ?? []
+    if (!rows.length) break
+    after = rows.at(-1).id
+    for (const ub of rows) {
+      const finished = (ub.user_book_reads ?? []).map(r => r.finished_at).filter(Boolean)
+      if (!ub.book || (ub.status_id !== 3 && !finished.length)) continue
+      const people = ub.book.contributions ?? []
+      const authors = people.filter(c => !c.contribution || /^author$/i.test(c.contribution))
+      out.push({
+        id: ub.book.id,
+        // zuerst der Titel deiner Ausgabe (z. B. der deutsche)
+        titles: [...new Set([ub.edition?.title, ub.book.title].filter(Boolean))],
+        author: (authors.length ? authors : people.slice(0, 1)).map(c => c.author?.name).filter(Boolean).join(', '),
+        image: ub.edition?.image?.url ?? ub.book.image?.url ?? null,
+        finished,
+      })
+    }
+  }
+  return out.filter(b => b.titles.length)
+}
+
 export async function updateRead(readId, object) {
   const data = await gql(`mutation Progress {
     update_user_book_read(id: ${lit(readId)}, object: ${lit(object)}) { error user_book_read { id progress_pages progress_seconds } }

@@ -3,6 +3,11 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.11', date: '2026-12-25', items: [
+      'Der Bücherschrank in der Statistik zeigt jetzt auch deine gelesenen Bücher von Hardcover, mit Cover und Lesedatum.',
+    ],
+  },
+  {
     version: '1.10', date: '2026-12-25', items: [
       'Lesefortschritt vom Kindle steht jetzt direkt in der Bibliothek.',
       'Lesezeit vom Kindle zählt für Tagesziel, Streak, Kalender und Statistik – auch rückwirkend.',

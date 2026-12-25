@@ -23,6 +23,9 @@ export function useCoverUrl(bookId, version) {
 
 export default function Cover({ book, className = '' }) {
   const url = useCoverUrl(book.id, book.coverEditedAt)
+  // Buch nur von Hardcover: Cover aus dem Netz (offline: Platzhalter)
+  const [broken, setBroken] = useState(false)
+  if (!url && book.image && !broken) return <img className={`cover ${className}`} src={book.image} alt="" draggable="false" loading="lazy" onError={() => setBroken(true)} />
   if (url) return <img className={`cover ${className}`} src={url} alt="" draggable="false" />
   return (
     <div className={`cover cover-placeholder ${className}`} style={{ '--hue': hueFor(book.title) }}>

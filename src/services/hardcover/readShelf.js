@@ -1,0 +1,60 @@
+// Bücherschrank „Gelesen“: eigene Bücher und gelesene Bücher von Hardcover
+// zu einer Liste zusammenführen, ohne Doppelte.
+//  - Steht ein Buch auf Hardcover als gelesen mit Datum, gilt dieses Datum
+//    (mehrmals gelesen = mehrmals im Schrank).
+//  - Nur in der App als gelesen markierte Bücher bleiben mit ihrem eigenen Datum.
+//  - Private Bücher erscheinen auch über Hardcover nicht, solange das private Regal zu ist.
+const plain = s => (s ?? '').toLocaleLowerCase('de').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+const words = s => plain(s).split(' ').filter(w => w.length > 2)
+
+function sameBook(local, hc) {
+  if (local.hardcover?.bookId) return Number(local.hardcover.bookId) === hc.id
+  const title = plain(local.title)
+  if (!title || !hc.titles.some(t => plain(t) === title)) return false
+  const mine = words(local.author), theirs = new Set(words(hc.author))
+  return !mine.length || !theirs.size || mine.some(w => theirs.has(w))
+}
+
+// "2026-03-14" → Zeitpunkt mittags (Ortszeit), damit der Tag überall stimmt
+export function dayToTime(day) {
+  const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(day ?? '')
+  return m && Number(m[1]) > 1900 ? new Date(+m[1], m[2] - 1, +m[3], 12).getTime() : null
+}
+
+// books: alle Bücher der App, hcBooks: siehe api.readBooks()
+// → { list: [{ key, book, at }], undated: Anzahl gelesener Hardcover-Bücher ohne Datum }
+export function buildReadShelf(books, hcBooks, showPrivate) {
+  const bySync = new Map(books.filter(b => b.syncKey).map(b => [b.syncKey, b]))
+  const seen = new Set(), used = new Set(), list = []
+  let undated = 0
+  for (const b of books) {
+    if (seen.has(b.id)) continue
+    // Buchpaar nur einmal (mit E-Book-Cover), frühestes Datum
+    const partner = b.pair?.partnerKey ? bySync.get(b.pair.partnerKey) : null
+    const members = partner && partner.pair?.partnerKey === b.syncKey ? [b, partner] : [b]
+    members.forEach(m => seen.add(m.id))
+    const hits = hcBooks.filter(h => members.some(m => sameBook(m, h)))
+    hits.forEach(h => used.add(h))
+    if (!showPrivate && members.some(m => m.private)) continue
+    const main = members.find(m => m.type === 'epub') ?? b
+    const book = { ...main, partner: members.find(m => m !== main) }
+    const dates = [...new Set(hits.flatMap(h => h.finished))].map(dayToTime).filter(Boolean)
+    if (dates.length) {
+      for (const at of dates) list.push({ key: `${book.id}|${at}`, book: { ...book, readDate: at }, at })
+      continue
+    }
+    const when = members.filter(m => m.read).map(m => m.readDate ?? m.readChangedAt).filter(Boolean)
+    if (when.length) list.push({ key: book.id, book, at: Math.min(...when) })
+    else if (hits.length) undated++
+  }
+  for (const h of hcBooks) {
+    if (used.has(h)) continue
+    const dates = [...new Set(h.finished)].map(dayToTime).filter(Boolean)
+    if (!dates.length) undated++
+    for (const at of dates) list.push({
+      key: `hc:${h.id}|${at}`, at,
+      book: { id: `hc:${h.id}`, title: h.titles[0], author: h.author, image: h.image, fromHardcover: true, fileStored: false, readDate: at },
+    })
+  }
+  return { list, undated }
+}
