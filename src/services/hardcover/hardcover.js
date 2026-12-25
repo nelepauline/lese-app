@@ -8,7 +8,10 @@
 //    Bestätigen). Die Verknüpfung läuft über den Geräte-Abgleich mit.
 import { useSyncExternalStore } from 'react'
 import * as api from './api.js'
-import { getBook, updateBook, getProgress, listHighlights, putHighlight, getHighlight } from '../../db/db.js'
+import { getBook, updateBook, getProgress, listBooks, listHighlights, putHighlight, getHighlight } from '../../db/db.js'
+import { buildHardcoverStats } from './readingDays.js'
+import { dayKey, setHardcoverStats, hardcoverStats, measuredDays } from '../stats.js'
+import { paceSummary } from '../pace.js'
 import { registerSyncTarget } from '../progress.js'
 import { newerKindleProgress } from '../koreader/kindle.js'
 import { reactionEmoji, REACTIONS, getCategoryData } from '../highlights.js'
@@ -29,6 +32,7 @@ export const PRIVACY_FOLLOWERS = 2
 let state = {
   configured: api.isConfigured(),
   signedIn: api.hasSession(),
+  journalAllowed: api.canReadJournal(),   // darf das Lesetagebuch lesen
   user: load(USER_KEY, null),
   options: { journal: true, ...load(OPTS_KEY, {}) },
   lastSent: null,         // { title, text, at }
@@ -52,6 +56,7 @@ export function signOut() {
   api.signOut()
   save(USER_KEY, null)
   save(READ_KEY, null)
+  save(DAYS_KEY, null)
   readCache = { list: [], at: 0 }
   setState({ signedIn: false, user: null, error: null })
 }
@@ -94,6 +99,35 @@ export function refreshReadBooks(maxAge = 5 * 60_000) {
     } finally { readLoading = null }
   })()
 }
+
+// ---- Lesetage echter Bücher (Kalender, Tagesziel, Streak) ----
+const DAYS_KEY = 'lese-app:hc-days'        // { at } letzter Abruf
+const DAYS_BACK = 180                      // so lange hebt die App auch gemessene Zeiträume auf
+let daysLoading = null
+export function refreshReadingDays(maxAge = 10 * 60_000) {
+  if (!state.configured || !state.signedIn || !state.journalAllowed) return Promise.resolve()
+  if (Date.now() - (load(DAYS_KEY, null)?.at ?? 0) < maxAge) return Promise.resolve()
+  return daysLoading ??= (async () => {
+    try {
+      const user = await ensureUser()
+      const from = Date.now() - DAYS_BACK * 86_400_000
+      const rows = await api.readingDays(user.id, from)
+      if (!state.signedIn) return
+      const books = await listBooks()
+      setHardcoverStats(buildHardcoverStats({
+        rows, books, measured: measuredDays(), old: hardcoverStats(),
+        since: dayKey(new Date(from + 86_400_000)),   // erster ganz abgefragter Tag
+        pagesPerHour: Math.min(120, Math.max(15, paceSummary()?.pagesPerHour ?? 40)),
+      }))
+      save(DAYS_KEY, { at: Date.now() })
+    } catch (err) {
+      if (err?.code === 'scope') { api.setJournalAllowed(false); setState({ journalAllowed: false }) }
+      else if (err?.code !== 'offline') fail(err)
+    } finally { daysLoading = null }
+  })()
+}
+// Erlaubnis für das Lesetagebuch holen (führt kurz zu Hardcover)
+export const allowJournal = () => api.signIn({ journal: true }).catch(fail)
 
 // ---- Bücher verknüpfen ----
 // book.hardcover = { bookId, title, authors, image, pages, audioSeconds, linkedAt } | { skipped: true, linkedAt }
@@ -235,7 +269,6 @@ export async function pushProgress(bookId, { force = false } = {}) {
 
 // Knopf im Einstellungsfenster: zuletzt geöffnetes verknüpftes Buch sofort senden
 export async function pushLatestNow() {
-  const { listBooks } = await import('../../db/db.js')
   const books = (await listBooks()).filter(b => linkOf(b)).sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))
   if (!books.length) { setState({ lastSent: { title: '–', text: 'Noch kein Buch mit Hardcover verknüpft', at: Date.now(), skipped: true } }); return }
   await pushProgress(books[0].id, { force: true }).catch(fail)
@@ -333,11 +366,12 @@ export async function initHardcover() {
   addEventListener('pagehide', flushAll)
   try {
     if (await api.handleRedirect()) {
-      setState({ signedIn: true, justSignedIn: true, error: null })
+      save(DAYS_KEY, null)
+      setState({ signedIn: true, justSignedIn: true, error: null, journalAllowed: api.canReadJournal() })
       await ensureUser()
     }
   } catch (err) { fail(err) }
-  if (hardcoverReady() || state.signedIn) ensureUser().catch(fail)
+  if (hardcoverReady() || state.signedIn) ensureUser().then(() => refreshReadingDays()).catch(fail)
 }
 
 // Buch verlassen (zurück zur Bibliothek, App in den Hintergrund, Hörbuch

@@ -194,7 +194,8 @@ sichtbar nur für Follower. Ändern oder Löschen der Markierung ändert bzw. l�
 2. Application Type: **Single-page app**, Name: z. B. „Lesezeit“.
 3. OAuth Redirect URI: `https://nelepauline.github.io/lese-app/`
    (zum Testen am Mac zusätzlich `http://localhost/`).
-4. Scopes: `read:me:content`, `read:catalog`, `read:library`, `write:library`.
+4. Scopes: `read:me:content`, `read:catalog`, `read:library`, `write:library` und
+   `read:journal` (für Seiten echter Bücher in Kalender und Streak).
 5. Die **Client ID** in `src/config.js` bei `HARDCOVER_CLIENT_ID` eintragen (nicht geheim).
 
 Danach in der App: Zahnrad → „Mit Hardcover anmelden“. Beim ersten Öffnen eines Buchs

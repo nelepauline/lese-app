@@ -8,7 +8,7 @@ import { navigate } from '../lib/router.js'
 import { useStats, dayKey } from '../services/stats.js'
 import { listBooks } from '../db/db.js'
 import { useSyncState } from '../services/sync/sync.js'
-import { useHardcover, readBooksCached, refreshReadBooks } from '../services/hardcover/hardcover.js'
+import { useHardcover, readBooksCached, refreshReadBooks, refreshReadingDays } from '../services/hardcover/hardcover.js'
 import { buildReadShelf } from '../services/hardcover/readShelf.js'
 import { usePrivate } from '../services/privateMode.js'
 import Cover from '../components/Cover.jsx'
@@ -42,6 +42,9 @@ export default function StatsScreen() {
     bookTotals: stats.bookTotals.filter(b => !isPrivate(b)),
     topBooks: stats.topBooks.filter(b => !isPrivate(b)),
   }
+  useEffect(() => { refreshReadingDays() }, [])
+  // Lesetage von Hardcover sind geschätzt: „ca.“ davor, und keine Uhrzeiten
+  const todayEst = s.sessions.some(x => x.est && dayKey(new Date(x.s)) === dayKey())
   const goalSec = s.goal * 60
   const todaySec = total(s.today)
   const ring = Math.min(1, todaySec / goalSec)
@@ -62,7 +65,7 @@ export default function StatsScreen() {
           </div>
           <div>
             <h2>{s.metToday ? 'Tagesziel erreicht' : `Noch ${left} ${left === 1 ? 'Minute' : 'Minuten'}`}</h2>
-            <div className="muted small">{s.metToday ? `heute ${duration(todaySec)} (Ziel: ${s.goal} Min.)` : `bis zum Tagesziel (${s.goal} Min.)`}</div>
+            <div className="muted small">{s.metToday ? `heute ${todayEst ? 'ca. ' : ''}${duration(todaySec)} (Ziel: ${s.goal} Min.)` : `bis zum Tagesziel (${s.goal} Min.)`}</div>
           </div>
         </div>
         <div className="today-streak">
@@ -83,7 +86,7 @@ export default function StatsScreen() {
           <span><h2>Mehr Zahlen</h2><span className="muted small">Uhrzeiten, 18 Wochen, Summen, Lesetempo</span></span>
           <Icon name="chevron" size={18} />
         </summary>
-        <WeekTimeline sessions={qualifying(s.sessions, goalSec)} />
+        <WeekTimeline sessions={qualifying(s.sessions.filter(x => !x.est), goalSec)} />
         <Calendar days={s.days} goalSec={goalSec} />
         <section className="stats-card">
           <h2>Summen</h2>
@@ -313,9 +316,9 @@ function BookHistory({ sessions, allSessions, totals, goalSec }) {
     const m = new Map()
     for (const x of sessions) {
       const t = x.t || 'Buch'
-      const o = m.get(t) ?? { title: t, id: x.b, first: x.s, last: x.e, days: new Set(), kind: new Set(), sesSec: 0 }
+      const o = m.get(t) ?? { title: t, id: x.b, first: x.s, last: x.e, days: new Set(), kind: new Set(), sesSec: 0, est: false }
       o.first = Math.min(o.first, x.s); o.last = Math.max(o.last, x.e); o.sesSec += (x.e - x.s) / 1000
-      o.days.add(dayKey(new Date(x.s))); o.kind.add(x.k)
+      o.days.add(dayKey(new Date(x.s))); o.kind.add(x.k); o.est ||= !!x.est
       m.set(t, o)
     }
     // Bücher mit Gesamtzeit, aber (noch) ohne Zeiträume auch zeigen – nur, wenn es mehr war als kurzes Reintippen
@@ -337,7 +340,7 @@ function BookHistory({ sessions, allSessions, totals, goalSec }) {
             <div className="top-book-info">
               <span className="top-book-title">{b.title}</span>
               <span className="muted small">
-                {duration(b.sec)}{b.days.size ? ` an ${b.days.size} ${b.days.size === 1 ? 'Tag' : 'Tagen'} · zuletzt ${fmt(b.last)}` : ''}
+                {b.est ? 'ca. ' : ''}{duration(b.sec)}{b.days.size ? ` an ${b.days.size} ${b.days.size === 1 ? 'Tag' : 'Tagen'} · zuletzt ${fmt(b.last)}` : ''}
               </span>
               <div className="top-book-bar"><span style={{ width: `${(b.sec / max) * 100}%` }} /></div>
             </div>
@@ -354,6 +357,7 @@ function BookHistory({ sessions, allSessions, totals, goalSec }) {
 // Buchpaare (E-Book + Hörbuch) zählen als ein Buch.
 function useBookGroups() {
   const [books, setBooks] = useState([])
+  const { covers } = useStats()   // Cover echter Bücher von Hardcover
   useEffect(() => { listBooks().then(setBooks) }, [])
   return useMemo(() => {
     const bySync = new Map(books.filter(b => b.syncKey).map(b => [b.syncKey, b]))
@@ -368,10 +372,10 @@ function useBookGroups() {
     }
     const resolve = x => {
       const b = byId.get(x.b) ?? byTitle.get(x.t)
-      return b ? groupOf(b) : { key: 't:' + (x.t || '?'), book: { id: 't:' + x.t, title: x.t || 'Buch' } }
+      return b ? groupOf(b) : { key: 't:' + (x.t || '?'), book: { id: 't:' + x.t, title: x.t || 'Buch', ...covers[x.t] } }
     }
     return { resolve }
-  }, [books])
+  }, [books, covers])
 }
 
 function MonthCovers({ sessions, days: dayTotals, goalSec }) {
@@ -392,8 +396,9 @@ function MonthCovers({ sessions, days: dayTotals, goalSec }) {
         if (e <= s) continue
         const k = dayKey(new Date(t))
         const m = out.get(k) ?? new Map()
-        const o = m.get(g.key) ?? { book: g.book, read: 0, listen: 0 }
+        const o = m.get(g.key) ?? { book: g.book, read: 0, listen: 0, est: false }
         o[x.k === 'listen' ? 'listen' : 'read'] += (e - s) / 1000
+        o.est ||= !!x.est
         m.set(g.key, o)
         out.set(k, m)
       }
@@ -450,9 +455,9 @@ function MonthCovers({ sessions, days: dayTotals, goalSec }) {
                 <span className="day-cover"><Cover book={e.book} /></span>
                 <span className="day-info">
                   <b>{e.book.title}</b>
-                  <span className="muted small">{[e.read >= 30 && `Gelesen ${duration(e.read)}`, e.listen >= 30 && `Gehört ${duration(e.listen)}`].filter(Boolean).join(' · ') || duration(e.read + e.listen)}</span>
+                  <span className="muted small">{[e.read >= 30 && `Gelesen ${e.est ? 'ca. ' : ''}${duration(e.read)}${e.est ? ' (Seiten von Hardcover)' : ''}`, e.listen >= 30 && `Gehört ${duration(e.listen)}`].filter(Boolean).join(' · ') || duration(e.read + e.listen)}</span>
                 </span>
-                <span className="day-total">{duration(e.read + e.listen)}</span>
+                <span className="day-total">{e.est ? 'ca. ' : ''}{duration(e.read + e.listen)}</span>
               </li>
             ))}
           </ul>

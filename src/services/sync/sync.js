@@ -25,7 +25,7 @@ import {
 import { getCategoryData, applyRemoteCategories } from '../highlights.js'
 import { mergeRemoteVocab } from '../vocab.js'
 import { viewsForSync, applyRemoteViews } from '../views.js'
-import { localStatsForSync, goalForSync, applyRemoteStats, setStatsSyncHook } from '../stats.js'
+import { hardcoverStats, localStatsForSync, goalForSync, applyRemoteStats, setStatsSyncHook } from '../stats.js'
 import { registerSyncTarget } from '../progress.js'
 import { applyKoreader } from '../koreader/koreader.js'
 import { setKindleProgress, kindleStats } from '../koreader/kindle.js'
@@ -203,6 +203,9 @@ async function merge(remote, tombs, koreader = []) {
   remote.stats.devices ??= {}
   const mine = { name: me.name, ...localStatsForSync() }
   if (JSON.stringify(remote.stats.devices[me.id]) !== JSON.stringify(mine)) { remote.stats.devices[me.id] = mine; changed = true }
+  // Lesetage von Hardcover: der neuere Stand gilt für alle Geräte
+  const hc = hardcoverStats()
+  if (hc && hc.at > (remote.stats.devices.hc?.at ?? 0)) { remote.stats.devices.hc = hc; changed = true }
   const goal = goalForSync()
   if (goal.updatedAt > (remote.stats.goal?.updatedAt ?? 0)) { remote.stats.goal = goal; changed = true }
   // Lesezeit vom Kindle zählt wie ein weiteres Gerät

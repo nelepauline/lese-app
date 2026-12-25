@@ -4,10 +4,10 @@
 //    (mehrmals gelesen = mehrmals im Schrank).
 //  - Nur in der App als gelesen markierte Bücher bleiben mit ihrem eigenen Datum.
 //  - Private Bücher erscheinen auch über Hardcover nicht, solange das private Regal zu ist.
-const plain = s => (s ?? '').toLocaleLowerCase('de').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+export const plain = s => (s ?? '').toLocaleLowerCase('de').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 const words = s => plain(s).split(' ').filter(w => w.length > 2)
 
-function sameBook(local, hc) {
+export function sameBook(local, hc) {
   if (local.hardcover?.bookId) return Number(local.hardcover.bookId) === hc.id
   const title = plain(local.title)
   if (!title || !hc.titles.some(t => plain(t) === title)) return false

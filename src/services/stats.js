@@ -119,6 +119,21 @@ export function applyRemoteStats(devices, myId, remoteGoal) {
   if (remoteGoal?.updatedAt > goal.updatedAt) { goal = remoteGoal; save(GOAL_KEY, goal); changed = true }
   if (changed) emit()
 }
+// Lesetage von Hardcover (geschätzt, siehe hardcover/readingDays.js) zählen wie ein
+// weiteres Gerät „hc“. Der neueste Stand gilt für alle Geräte.
+export const hardcoverStats = () => remote.hc ?? null
+export function setHardcoverStats(data) {
+  const { at: _at, ...old } = remote.hc ?? {}
+  if (JSON.stringify(old) === JSON.stringify(data)) return
+  remote = { ...remote, hc: { ...data, at: Date.now() } }
+  save(REMOTE_KEY, remote)
+  emit()
+  onSync()
+}
+// Wann welches Buch gemessen gelesen/gehört wurde (App und Kindle, ohne Schätzungen)
+export const measuredDays = () => [local, ...Object.entries(remote).filter(([id]) => id !== 'hc').map(([, d]) => d)]
+  .flatMap(d => d.sessions ?? []).filter(x => x.t && x.e - x.s >= 30_000)
+  .map(x => ({ day: dayKey(new Date(x.s)), title: x.t }))
 export const forgetRemoteStats = () => { remote = {}; save(REMOTE_KEY, remote); emit() }
 
 // ---- Auswertung ----
@@ -181,7 +196,7 @@ function computeStats() {
   const sessions = [local, ...Object.values(remote)].flatMap(src => src.sessions ?? []).sort((a, b) => a.s - b.s)
 
   return {
-    sessions,
+    sessions, covers: remote.hc?.covers ?? {},
     days, goal: goal.minutes, today: days[today] ?? { read: 0, listen: 0 },
     streak, longest, metToday: met(today),
     week: sumSince(dayKey(monday)),

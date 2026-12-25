@@ -3,6 +3,12 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.12', date: '2026-12-25', items: [
+      'Echte Bücher zählen jetzt mit: Seiten, die du bei Hardcover einträgst, erscheinen im Kalender und zählen für Tagesziel und Streak.',
+      'Dafür einmal in den Einstellungen bei Hardcover auf „Erlaubnis geben“ tippen.',
+    ],
+  },
+  {
     version: '1.11', date: '2026-12-25', items: [
       'Der Bücherschrank in der Statistik zeigt jetzt auch deine gelesenen Bücher von Hardcover, mit Cover und Lesedatum.',
     ],

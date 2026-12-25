@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { useSyncState, connect, disconnect, renameDevice, syncNow } from '../services/sync/sync.js'
 import { timeAgo } from '../lib/format.js'
 import { createBackup, saveFile, readBackup, restoreBackup } from '../services/backup.js'
-import { useHardcover, signIn as hcSignIn, signOut as hcSignOut, setOptions as hcSetOptions, clearError as hcClearError, pushLatestNow } from '../services/hardcover/hardcover.js'
+import { useHardcover, signIn as hcSignIn, signOut as hcSignOut, setOptions as hcSetOptions, clearError as hcClearError, allowJournal, pushLatestNow } from '../services/hardcover/hardcover.js'
 
 const tokenUrl = name =>
   `https://github.com/settings/tokens/new?scopes=gist&description=${encodeURIComponent(`Lesezeit (${name || 'Gerät'})`)}`
@@ -115,6 +115,15 @@ export function HardcoverSection() {
             <input type="checkbox" checked={hc.options.journal} onChange={e => hcSetOptions({ journal: e.target.checked })} />
             Zitate und Momente ins Lesetagebuch hochladen
           </label>
+          {hc.journalAllowed
+            ? <p className="small">✓ Echte Bücher: Seiten, die du bei Hardcover einträgst, zählen für Kalender und Streak.</p>
+            : (
+              <div>
+                <p className="small"><b>Echte Bücher im Kalender:</b> Seiten, die du bei Hardcover einträgst, können für
+                  Kalender, Tagesziel und Streak zählen. Dafür braucht Lesezeit einmal die Erlaubnis, dein Lesetagebuch zu lesen.</p>
+                <button className="btn" onClick={allowJournal}>Erlaubnis geben</button>
+              </div>
+            )}
           <p className="muted small">Fortschritt geht höchstens einmal pro Minute raus – nur für Bücher, die auf
             Hardcover auf „Lese ich“ stehen. Zitate = Kategorie „Zitate“, Momente = Markierungen mit Reaktion.
             Sichtbar nur für Leute, die dir folgen.</p>

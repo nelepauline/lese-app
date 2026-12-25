@@ -2,12 +2,19 @@
 // Anmeldung mit OAuth "Authorization Code + PKCE" für Web-Apps – so empfiehlt
 // es Hardcover. Kein Schlüssel muss kopiert werden; der Zugang lässt sich in
 // den Hardcover-Einstellungen jederzeit widerrufen.
+import { parseJournalRow } from './readingDays.js'
 import { HARDCOVER_CLIENT_ID, HARDCOVER_AUTH, HARDCOVER_API } from '../../config.js'
 
 const AUTH_KEY = 'lese-app:hc-auth'      // { access, accessExp, refresh }
 const PENDING_KEY = 'lese-app:hc-login'  // { verifier, state, returnHash }
 
 export const SCOPES = 'read:me:content read:catalog read:library write:library'
+// Lesetagebuch lesen (Lesetage echter Bücher) – eigene Erlaubnis, wird nur auf
+// Wunsch angefragt. Muss in der Hardcover-App unter „Scopes“ freigegeben sein.
+const JOURNAL_SCOPE = 'read:journal'
+const JOURNAL_KEY = 'lese-app:hc-journal'   // '1' = schon einmal erlaubt
+export const canReadJournal = () => { try { return localStorage.getItem(JOURNAL_KEY) === '1' } catch { return false } }
+export const setJournalAllowed = on => { try { on ? localStorage.setItem(JOURNAL_KEY, '1') : localStorage.removeItem(JOURNAL_KEY) } catch { /* egal */ } }
 const ISSUER = HARDCOVER_API
 
 export class HardcoverError extends Error {
@@ -30,11 +37,11 @@ async function challengeFor(verifier) {
 }
 
 // ---- Anmelden: zur Hardcover-Seite wechseln ----
-export async function signIn() {
+export async function signIn({ journal = canReadJournal() } = {}) {
   if (!isConfigured()) throw new HardcoverError('config', 'Hardcover ist noch nicht eingerichtet (Client-ID fehlt).')
   const verifier = randomString(32)
   const state = 'hc_' + randomString(18)   // Präfix: unterscheidet die Rückkehr von anderen Anmeldungen
-  save(PENDING_KEY, { verifier, state, returnHash: location.hash || '#/' })
+  save(PENDING_KEY, { verifier, state, journal, returnHash: location.hash || '#/' })
   const params = new URLSearchParams({
     response_type: 'code',
     client_id: HARDCOVER_CLIENT_ID,
@@ -42,7 +49,7 @@ export async function signIn() {
     state,
     code_challenge: await challengeFor(verifier),
     code_challenge_method: 'S256',
-    scope: SCOPES,
+    scope: journal ? `${SCOPES} ${JOURNAL_SCOPE}` : SCOPES,
   })
   location.assign(`${HARDCOVER_AUTH}/oauth2/authorize?${params}`)
 }
@@ -87,12 +94,17 @@ export async function handleRedirect() {
   const error = params.get('error')
   if (error) {
     if (error === 'access_denied') return false
+    if (error === 'invalid_scope' && pending?.journal) {
+      setJournalAllowed(false)
+      throw new HardcoverError('scope', 'Hardcover kennt die Erlaubnis „read:journal“ für Lesezeit noch nicht. Bitte zuerst in der Hardcover-App unter „Scopes“ anhaken.')
+    }
     throw new HardcoverError('auth', params.get('error_description') || error)
   }
   if (!pending || pending.state !== state) throw new HardcoverError('auth', 'Anmeldung konnte nicht zugeordnet werden. Bitte noch einmal versuchen.')
   const iss = params.get('iss')
   if (iss && iss.replace(/\/$/, '') !== ISSUER.replace(/\/$/, '')) throw new HardcoverError('auth', 'Antwort kam nicht von Hardcover.')
   await tokenRequest({ grant_type: 'authorization_code', code: params.get('code'), redirect_uri: redirectUri(), code_verifier: pending.verifier })
+  setJournalAllowed(!!pending.journal)
   return true
 }
 
@@ -210,6 +222,18 @@ export async function readingState(userId, bookId) {
   }
 }
 
+function bookInfo(book, edition) {
+  const people = book.contributions ?? []
+  const authors = people.filter(c => !c.contribution || /^author$/i.test(c.contribution))
+  return {
+    id: book.id,
+    // zuerst der Titel deiner Ausgabe (z. B. der deutsche)
+    titles: [...new Set([edition?.title, book.title].filter(Boolean))],
+    author: (authors.length ? authors : people.slice(0, 1)).map(c => c.author?.name).filter(Boolean).join(', '),
+    image: edition?.image?.url ?? book.image?.url ?? null,
+  }
+}
+
 // Alle gelesenen Bücher (Status „Gelesen“; auch solche, die gerade noch einmal
 // gelesen werden) → [{ id, titles, author, image, finished: ['2026-03-14', …] }]
 export const READ_BOOKS_QUERY = `query ReadBooks($u: Int!, $after: Int!) {
@@ -234,19 +258,39 @@ export async function readBooks(userId) {
     for (const ub of rows) {
       const finished = (ub.user_book_reads ?? []).map(r => r.finished_at).filter(Boolean)
       if (!ub.book || (ub.status_id !== 3 && !finished.length)) continue
-      const people = ub.book.contributions ?? []
-      const authors = people.filter(c => !c.contribution || /^author$/i.test(c.contribution))
-      out.push({
-        id: ub.book.id,
-        // zuerst der Titel deiner Ausgabe (z. B. der deutsche)
-        titles: [...new Set([ub.edition?.title, ub.book.title].filter(Boolean))],
-        author: (authors.length ? authors : people.slice(0, 1)).map(c => c.author?.name).filter(Boolean).join(', '),
-        image: ub.edition?.image?.url ?? ub.book.image?.url ?? null,
-        finished,
-      })
+      out.push({ ...bookInfo(ub.book, ub.edition), finished })
     }
   }
   return out.filter(b => b.titles.length)
+}
+
+// Seitenstände aus dem Lesetagebuch ab einem Tag → Zeilen für readingDays.js
+export const JOURNAL_QUERY = `query ReadingDays($u: Int!, $after: bigint!, $since: timestamptz!) {
+    reading_journals(
+      where: {user_id: {_eq: $u}, id: {_gt: $after}, event: {_eq: "progress_updated"}, action_at: {_gte: $since}}
+      order_by: {id: asc}, limit: 100
+    ) {
+      id action_at journal_date metadata
+      edition { title pages image { url } }
+      book { id title pages image { url } contributions { contribution author { name } } }
+    }
+  }`
+export async function readingDays(userId, since) {
+  const out = []
+  let after = 0
+  for (let page = 0; page < 60; page++) {
+    // Hardcover erlaubt nur wenige Anfragen direkt hintereinander
+    if (page > 3) await new Promise(r => setTimeout(r, 1200))
+    const rows = (await gql(JOURNAL_QUERY, { u: userId, after, since: new Date(since).toISOString() })).reading_journals ?? []
+    if (!rows.length) break
+    after = rows.at(-1).id
+    for (const j of rows) {
+      const row = parseJournalRow(j)
+      if (row) out.push({ ...row, book: { ...bookInfo(j.book, j.edition), pages: j.edition?.pages ?? j.book.pages ?? null } })
+    }
+    if (rows.length < 100) break
+  }
+  return out
 }
 
 export async function updateRead(readId, object) {
