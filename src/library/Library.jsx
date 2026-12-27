@@ -25,7 +25,7 @@ import ViewPanel from './ViewPanel.jsx'
 import HardcoverBook from './HardcoverBook.jsx'
 import SeriesReview from './SeriesReview.jsx'
 import { useHardcover, readBooksCached, refreshReadBooks, readingNowCached, refreshReadingNow } from '../services/hardcover/hardcover.js'
-import { hardcoverShelf } from '../services/hardcover/readShelf.js'
+import { hardcoverShelf, plain as plainTitle } from '../services/hardcover/readShelf.js'
 import { checkSeries, seriesInfo, useSeriesState, reviewList } from '../services/hardcover/series.js'
 import Plant, { seeded } from './Plant.jsx'
 
@@ -103,6 +103,7 @@ function loadViews(key = VIEW_KEY) {
   return Object.fromEntries(VIEW_TABS.map(t => [t, { ...base }]))
 }
 
+const MANY_VOLUMES = 8   // mehr fehlende Bände: nur als Text
 export const GROUPS = [['none', 'Keine'], ['author', 'Autor/in'], ['series', 'Serie']]
 export const GROUP_SORTS = [['reading', 'Lese gerade'], ['recent', 'Zuletzt gelesen'], ['name', 'A–Z'], ['count', 'Anzahl']]
 
@@ -172,6 +173,7 @@ export default function Library() {
   const [hcBooks, setHcBooks] = useState(() => ({ read: readBooksCached(), now: readingNowCached() }))
   const [hcOpen, setHcOpen] = useState(null)       // Buch, das nur auf Hardcover steht
   const [reviewing, setReviewing] = useState(false)
+  const [seriesMenu, setSeriesMenu] = useState(null)   // Reihe, deren Anzeige gerade eingestellt wird
   useSeriesState()   // neu zeichnen, wenn Serien-Angaben da sind
   const [readBook, setReadBook] = useState(null)   // gelesenes Buch: Übersicht der Markierungen
   const [viewsByMode, setViewsByMode] = useState(() => ({ normal: loadViews(), alt: loadViews(ALT_VIEW_KEY) }))
@@ -624,20 +626,21 @@ export default function Library() {
   }
   // Wie viele Teile hat die Reihe? ● erschienen, ○ geplant; dieser Band ist hervorgehoben
   function renderSeriesBadge(book) {
-    const s = activeTab === 'want' && seriesInfo(book)
+    const s = activeTab === 'want' && view.groupBy !== 'series' && seriesInfo(book)   // sonst steht es über der Reihe
     if (!s) return null
-    const label = `${Number.isFinite(s.pos) ? `Band ${String(s.pos).replace('.', ',')} · ` : ''}${s.vols.length} Teile${s.planned ? `, davon ${s.planned} geplant` : ''}`
+    const label = `${Number.isFinite(s.pos) ? `Band ${String(s.pos).replace('.', ',')} · ` : ''}Reihe mit ${s.vols.length} Bänden${s.planned ? `, davon ${s.planned === 1 ? 'einer' : s.planned} noch unveröffentlicht` : ''}`
     return (
       <span className="series-badge" title={label} aria-label={label}>
         {s.vols.length <= 8
           ? <span className="series-dots">{s.vols.map(v => <i key={v.n} className={`${v.out ? '' : 'planned'} ${v.n === s.pos ? 'me' : ''}`} />)}</span>
           : <span>{Number.isFinite(s.pos) ? `${s.pos}/` : ''}{s.vols.length}</span>}
-        {s.planned > 0 && <span className="series-planned">{s.planned} geplant</span>}
+        {s.planned > 0 && <span className="series-planned">{s.planned} noch nicht da</span>}
       </span>
     )
   }
 
   function renderBook(book) {
+    if (book.volume) return renderVolume(book)
     if (book.fromHardcover) return renderHardcover(book)
     const p = progressOf(book)
     const f = p?.fraction ?? 0
@@ -697,6 +700,7 @@ export default function Library() {
 
   // Regal: Cover stehen auf Brettern; "…" und Fortschritt liegen auf dem Cover
   function renderShelfBook(book) {
+    if (book.volume) return renderVolume(book)
     if (book.fromHardcover) return renderHardcover(book)
     const p = progressOf(book)
     const f = p?.fraction ?? 0
@@ -729,10 +733,58 @@ export default function Library() {
     )
   }
 
-  // Überschrift einer Reihe: „5 Teile, davon 1 geplant“
+  // ---- Reihen: fehlende Bände als Platzhalter, je Reihe einstellbar ----
+  // view.seriesShow = { [Reihe]: 'covers' | 'text' | 'hide' }; ohne Angabe: Cover, bei vielen Bänden nur Text
+  const inSeries = activeTab === 'want' && view.groupBy === 'series'
+  function seriesOf(g) {
+    const s = inSeries && g.books[0]?.series && g.books.map(seriesInfo).find(Boolean)
+    if (!s) return null
+    const own = [...(books ?? []), ...hcOnly]
+    const have = v => own.some(b => (b.series === g.name && seriesNumber(b) === v.n) || (v.title && plainTitle(b.title) === plainTitle(v.title)))
+    const missing = s.vols.filter(v => !have(v))
+    return { ...s, missing, show: view.seriesShow?.[g.name] ?? (missing.length > MANY_VOLUMES ? 'text' : 'covers') }
+  }
+  if (inSeries) groups = groups.map(g => {
+    const s = seriesOf(g)
+    if (!s) return g
+    const extra = s.show === 'covers' && !selecting ? s.missing.map(v => ({ id: `vol:${s.id}:${v.n}`, volume: v, title: v.title || `Band ${v.n}`, author: g.books[0].author, seriesIndex: v.n })) : []
+    const nr = b => b.volume ? b.volume.n : Number.isFinite(seriesNumber(b)) ? seriesNumber(b) : Infinity
+    return { ...g, series: s, items: extra.length ? [...g.books, ...extra].sort((a, b) => nr(a) - nr(b) || 0) : g.books }
+  })
+  const howMany = (n, one) => n === 1 ? one : n
+  // „Reihe mit 3 Bänden, davon einer noch unveröffentlicht“
   function groupInfo(g) {
-    const s = activeTab === 'want' && view.groupBy === 'series' && g.books[0]?.series && g.books.map(seriesInfo).find(Boolean)
-    return s ? <span className="muted group-parts">· Reihe mit {s.vols.length} Teilen{s.planned ? `, davon ${s.planned} geplant` : s.done ? ', abgeschlossen' : ''}</span> : null
+    const s = g.series
+    if (!s) return null
+    const nums = list => list.map(v => v.n).join(', ')
+    const soon = s.missing.filter(v => !v.out), out = s.missing.filter(v => v.out)
+    return (
+      <div className="series-info">
+        {s.show !== 'hide' && <p>Reihe mit {s.vols.length} Bänden{s.planned ? `, davon ${howMany(s.planned, 'einer')} noch unveröffentlicht` : s.done ? ', abgeschlossen' : ', alle erschienen'}</p>}
+        <button className="icon-btn small" onClick={() => setSeriesMenu(m => m === g.name ? null : g.name)} aria-expanded={seriesMenu === g.name} aria-label={`Anzeige der Reihe „${g.name}“`}><Icon name="more" size={16} /></button>
+        {seriesMenu === g.name && (
+          <div className="hl-chips wrap series-menu">
+            <span className="muted small">Fehlende Bände</span>
+            {[['covers', 'als Cover'], ['text', 'nur als Text'], ['hide', 'nicht zeigen']].map(([k, label]) => (
+              <button key={k} className={`hl-chip ${s.show === k ? 'active' : ''}`} aria-pressed={s.show === k} onClick={() => { changeView({ seriesShow: { ...view.seriesShow, [g.name]: k } }); setSeriesMenu(null) }}>{label}</button>
+            ))}
+          </div>
+        )}
+        {s.show === 'text' && s.missing.length > 0 && (
+          <p className="muted small series-missing">{[out.length && `Nicht in deiner Bibliothek: Band ${nums(out)}`, soon.length && `Noch unveröffentlicht: Band ${nums(soon)}`].filter(Boolean).join(' · ')}</p>
+        )}
+      </div>
+    )
+  }
+  function renderVolume(book) {
+    const v = book.volume, shelf = view.layout === 'shelf'
+    const when = v.out ? 'Fehlt dir noch' : v.date ? `Erscheint ${v.date.endsWith('-12-31') ? v.date.slice(0, 4) : new Date(`${v.date}T12:00`).toLocaleDateString('de-DE')}` : 'Noch unveröffentlicht'
+    return (
+      <li key={book.id} className={`${shelf ? 'shelf-book' : 'book-card'} volume ${v.out ? '' : 'planned'}`} title={`Band ${v.n}: ${book.title} – ${when}`}>
+        <div className="cover-wrap"><div className="cover volume-cover"><small>Band {v.n}</small><span className="cover-title">{book.title}</span><small>{when}</small></div></div>
+        {!shelf && <><div className="book-title">{book.title}</div><div className="book-series">Band {v.n} · {when}</div></>}
+      </li>
+    )
   }
   const review = activeTab === 'want' && !priv.unlocked && hc.signedIn ? reviewList(visible) : null
   const toReview = review ? review.diff.length : 0
@@ -742,7 +794,7 @@ export default function Library() {
   const plantSeed = seeded(`${viewKey}:${PLANT_SALT}`)
   const plantAt = (() => {
     if (!view.plants || view.layout !== 'shelf') return null
-    const counts = groups.map(g => Math.max(1, Math.ceil(g.books.length / columns)))
+    const counts = groups.map(g => Math.max(1, Math.ceil((g.items ?? g.books).length / columns)))
     let pick = plantSeed % Math.max(1, counts.reduce((a, b) => a + b, 0))
     for (let gi = 0; gi < counts.length; gi++) {
       if (pick < counts[gi]) return { gi, ri: pick }
@@ -906,8 +958,9 @@ export default function Library() {
 
       {groups.map((g, gi) => (
         <section key={g.name ?? 'all'} className="book-group">
-          {g.name && <h2 className="group-title">{g.name} <span className="muted">{g.books.length}</span>{groupInfo(g)}</h2>}
-          {renderGroup(g.books, gi)}
+          {g.name && <h2 className="group-title">{g.name} <span className="muted">{g.books.length}</span></h2>}
+          {groupInfo(g)}
+          {renderGroup(g.items ?? g.books, gi)}
         </section>
       ))}
 

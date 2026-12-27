@@ -52,6 +52,8 @@ export function pointIn(blocks, node, offset) {
 
 // ---- Namen ----
 export const cleanName = t => (t ?? '').replace(/\u00AD/g, '').replace(/\s+/g, ' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+// Kurzer Name/Begriff (wird überall markiert) – oder eine längere Textstelle?
+export const isTerm = (h, cat) => !!cat?.group && usable(cleanName(h.text))
 const usable = n => n.length > 1 && n.length <= 60
 export const entityId = (catId, text) => `${catId}:${groupKey(cleanName(text))}`
 
@@ -63,9 +65,12 @@ export function buildEntities(highlights, categories) {
     const label = cleanName(h.text)
     if (!cat?.group || !usable(label)) continue
     const id = entityId(cat.id, label)
-    const e = map.get(id) ?? { id, key: groupKey(label), catId: cat.id, cat, label, names: new Set(), aliases: [], highlights: [] }
+    const e = map.get(id) ?? { id, key: groupKey(label), catId: cat.id, cat, label, names: new Set(), aliases: [], groups: [], notes: [], highlights: [] }
     e.names.add(label)
     for (const a of h.aliases ?? []) { const n = cleanName(a); if (usable(n)) { e.names.add(n); if (!e.aliases.includes(n)) e.aliases.push(n) } }
+    for (const g of h.groups ?? []) if (!e.groups.includes(g)) e.groups.push(g)
+    for (const n of h.notes ?? []) e.notes.push({ ...n, h })
+    if (h.portrait) e.portrait = h.portrait
     e.highlights.push(h)
     map.set(id, e)
   }
@@ -177,11 +182,26 @@ export function textIndex(book) {
       }
       return chapters
     },
+    // Wer steht oft im selben Absatz? (nur bis zum Lesestand) → [{ id, n }]
+    async together(entity, entities, limit, isAlive = () => true) {
+      const mine = buildMatcher([entity]), all = buildMatcher(entities)
+      const n = new Map()
+      for (let i = 0; i <= Math.min(limit.index, book.sections.length - 1); i++) {
+        if (!isAlive()) return null
+        ;(await texts(i)).forEach((text, b) => {
+          if (i === limit.index && b >= limit.block) return
+          if (!mine(text).length) return
+          for (const id of new Set(all(text).map(m => m.id))) if (id !== entity.id) n.set(id, (n.get(id) ?? 0) + 1)
+        })
+      }
+      return [...n].map(([id, k]) => ({ id, n: k })).filter(x => x.n > 1).sort((a, b) => b.n - a.n)
+    },
     // Bekannte Namen im Kapitel → { label, cast: [{ e, count }], partial }
     // at: gezeigter Abschnitt (nie hinter dem Lesestand), full: auch der Rest des Kapitels,
     // chapters: so viele Kapitel rückwärts zusammenfassen
     async cast(entities, limit, { at, full = false, chapters = 1 } = {}) {
       labels ??= await sectionLabels(book)
+      if (!entities.length) return { label: labels[Math.min(at ?? limit.index, limit.index)], partial: false, cast: [] }
       const byId = new Map(entities.map(e => [e.id, { e, count: 0 }]))
       const match = buildMatcher(entities)
       const cur = Math.min(at ?? limit.index, limit.index)

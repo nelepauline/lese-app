@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Sheet from '../components/Sheet.jsx'
 import { colorOf, REACTIONS, updateHighlight } from '../services/highlights.js'
+import { isTerm } from './mentions.js'
 import { clock } from '../lib/format.js'
 
 // Hörbuch-Markierungen haben statt Text eine Position (Sekunden) und ein
@@ -84,7 +85,7 @@ export default function HighlightSheet({ highlight, categories, autoFocusNote, o
         <div className="sync-buttons">
           {isAudio
             ? onPlay && <button className="btn" onClick={() => onPlay(h)}>▶ Anhören</button>
-            : onEntity && cat?.group ? <button className="btn" onClick={() => onEntity(h.catId, h.text)}>Übersicht mit allen Stellen</button>
+            : onEntity && isTerm(h, cat) ? <button className="btn" onClick={() => onEntity(h.catId, h.text)}>Karte im Wissensbuch</button>
             : onSearch && <button className="btn" onClick={() => onSearch(h.text)}>Im Buch suchen</button>}
           <button className="btn btn-danger" onClick={() => onDelete(h)}>Löschen</button>
         </div>

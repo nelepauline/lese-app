@@ -25,8 +25,8 @@ export default function CategoryEditor({ categories, highlights, onDone }) {
 
   return (
     <div className="settings cat-editor">
-      <p className="muted small">Gilt für alle Bücher. „Zusammenfassen“ sammelt gleiche Wörter
-        (z. B. alle Stellen mit „Anna“) unter einem Eintrag – praktisch für Namen und Orte.</p>
+      <p className="muted small">Gilt für alle Bücher. „Überall im Text markieren“: einmal markieren,
+        dann ist der Name oder Begriff im ganzen Buch farbig und bekommt eine eigene Karte im Wissensbuch.</p>
       <ul className="cat-list">
         {list.map((c, i) => (
           <li key={c.id} className="cat-row">
@@ -50,7 +50,7 @@ export default function CategoryEditor({ categories, highlights, onDone }) {
             <div className="cat-options">
               <label className="check">
                 <input type="checkbox" checked={!!c.group} onChange={e => update(c.id, { group: e.target.checked })} />
-                Gleiche zusammenfassen
+                Überall im Text markieren
               </label>
               <button className="btn small btn-danger" onClick={() => remove(c)} disabled={list.length <= 1}>Löschen</button>
             </div>

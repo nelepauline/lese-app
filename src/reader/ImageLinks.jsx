@@ -1,7 +1,7 @@
 // Bilder mit Personen, Orten oder Lore verbinden – und kleine Vorschau-Reihen.
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { colorOf, groupKey } from '../services/highlights.js'
-import { cleanName } from './mentions.js'
+import { cleanName, isTerm } from './mentions.js'
 import { isLinked, toggleLink, updateImage, renameImage, removeImage } from '../services/bookImages.js'
 import ImageViewer from './ImageViewer.jsx'
 import Icon from '../components/Icon.jsx'
@@ -10,14 +10,27 @@ import { PinDots, PinForm, PinInfo } from './Pins.jsx'
 // Vom Reader: { here() → { cfi, chapter }, goTo(cfi), openEntity(catId, name) } – außerhalb des Buchs null
 export const BookContext = createContext(null)
 
+// Adressen für Bilder. Jede bleibt gültig, solange das Bild gebraucht wird.
+// Der Inhalt wird vorher kopiert: Safari liest Bilder direkt aus der Datenbank manchmal nicht.
 export function useBlobUrls(images) {
   const [urls, setUrls] = useState(() => new Map())
+  const made = useRef(new Map())
   const key = images.map(i => i.id).join('|')
   useEffect(() => {
-    const made = new Map(images.map(i => [i.id, URL.createObjectURL(i.blob)]))
-    setUrls(made)
-    return () => made.forEach(u => URL.revokeObjectURL(u))
+    let alive = true
+    const ids = new Set(images.map(i => i.id))
+    Promise.all(images.filter(i => !made.current.has(i.id) && i.blob).map(async i => {
+      let blob = i.blob
+      try { blob = new Blob([await i.blob.arrayBuffer()], { type: i.blob.type || 'image/jpeg' }) } catch { /* dann das Original */ }
+      if (alive && !made.current.has(i.id)) made.current.set(i.id, URL.createObjectURL(blob))
+    })).then(() => {
+      if (!alive) return
+      setUrls(new Map([...made.current].filter(([id]) => ids.has(id))))
+      for (const [id, u] of made.current) if (!ids.has(id)) { URL.revokeObjectURL(u); made.current.delete(id) }
+    })
+    return () => { alive = false }
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { made.current.forEach(u => URL.revokeObjectURL(u)); made.current = new Map() }, [])
   return urls
 }
 
@@ -27,12 +40,32 @@ export function linkTargets(highlights, categories) {
     const seen = new Map()
     for (const h of highlights) {
       if (h.catId !== cat.id || !h.text?.trim()) continue
-      const label = cat.group ? cleanName(h.text) : h.text.trim().slice(0, 80)
-      const key = cat.group ? groupKey(label) : h.id
+      const term = isTerm(h, cat)
+      const label = term ? cleanName(h.text) : h.text.trim().slice(0, 80)
+      const key = term ? groupKey(label) : h.id
       if (key && !seen.has(key)) seen.set(key, { catId: cat.id, key, label, cfi: h.cfi, chapter: h.chapter })
     }
     return { cat, items: [...seen.values()].sort((a, b) => a.label.localeCompare(b.label, 'de')) }
   }).filter(g => g.items.length)
+}
+
+// Bilder einer Person / eines Orts / eines Lore-Begriffs (auch über eine Stecknadel)
+export const entityImages = (images, e) => images.filter(i => isLinked(i, e.catId, e.key)
+  || i.pins?.some(p => p.link?.catId === e.catId && p.link.key === e.key)
+  || e.highlights.some(h => isLinked(i, e.catId, h.id)))
+export const portraitOf = (images, e) => {
+  const list = entityImages(images, e).filter(i => i.kind !== 'map')
+  return list.find(i => i.id === e.portrait) ?? list[0] ?? null
+}
+
+// Rundes Bild; ohne Bild der Anfangsbuchstabe
+export const Avatar = ({ e, url, size = 40 }) => url
+  ? <img className="avatar" style={{ width: size, height: size }} src={url} alt="" />
+  : <span className="avatar" style={{ width: size, height: size, fontSize: size * .42, background: colorOf(e.cat.color).mark }}>{e.label[0]}</span>
+export function usePortraits(images, entities) {
+  const pics = entities.map(e => [e.id, portraitOf(images, e)]).filter(([, p]) => p)
+  const urls = useBlobUrls([...new Map(pics.map(([, p]) => [p.id, p])).values()])
+  return new Map(pics.map(([id, p]) => [id, urls.get(p.id)]))
 }
 
 export function LinkPicker({ image, targets, onToggle }) {
@@ -55,46 +88,64 @@ export function LinkPicker({ image, targets, onToggle }) {
   )
 }
 
-// Gespeichertes Bild im Vollbild, mit Umbenennen, „Karte“ und Zuordnen
+// Gespeichertes Bild im Vollbild. Werkzeuge erst nach „Bearbeiten“.
 export function SavedImageViewer({ image, images, url, targets, onChanged, onClose, onGoTo }) {
   const readOnly = !!image.fromBook
   const book = useContext(BookContext)
-  const [placing, setPlacing] = useState(false)
+  const [open, setOpen] = useState(null)        // 'link' | 'scene' | 'pin' | null
   const [draft, setDraft] = useState(null)      // angetippter Punkt der neuen Stecknadel
   const [active, setActive] = useState(null)
+  const [editing, setEditing] = useState(false)
   const pins = image.pins ?? []
   const pin = pins.find(p => p.id === active)
   const colorFor = p => colorOf(targets?.find(g => g.cat.id === p.link?.catId)?.cat.color ?? (p.link?.catId === 'places' ? 'sky' : 'rose')).chip
   const isMap = image.kind === 'map'
-  const [sceneOpen, setSceneOpen] = useState(false)
   const change = async p => onChanged(await p)
+  const show = what => { setOpen(o => o === what ? null : what); setDraft(null); setActive(null) }
+  const placing = editing && open === 'pin'
+  const Tool = ({ id, icon, on, children }) => <button className={`btn ${open === id || on ? 'active' : ''}`} aria-expanded={open === id} onClick={() => show(id)}><Icon name={icon} size={18} /> {children}</button>
+  // schon gesetzte Orte nicht noch einmal anbieten
+  const free = (targets ?? []).map(g => ({ ...g, items: g.items.filter(t => !pins.some(p => p.link?.catId === t.catId && p.link.key === t.key)) })).filter(g => g.items.length)
+
   return (
     <ImageViewer image={image} url={url} onClose={onClose}
+      onEdit={on => { setEditing(on); setOpen(null); setDraft(null); setActive(null) }}
       onRename={readOnly ? undefined : name => change(renameImage(image, name))}
       onDelete={readOnly ? undefined : async () => {
         if (!confirm(`„${image.name}“ löschen?`)) return
         await removeImage(image); onChanged(null)
       }}
-      isMap={isMap}
-      overlay={isMap && <PinDots pins={pins} active={active} draft={draft} colorFor={colorFor} onPick={p => { setActive(p.id); setDraft(null); setPlacing(false) }} />}
-      onPoint={placing ? p => { setDraft(p); setActive(null) } : undefined}
-      extra={!readOnly && <>{book?.chapters.length > 0 && <button className={`btn ${sceneOpen ? 'active' : ''}`} aria-expanded={sceneOpen} onClick={() => setSceneOpen(x => !x)}><Icon name="list" size={18} /> {image.scene ? image.scene.label : 'Kapitel'}</button>}{isMap && <button className={`btn ${placing ? 'active' : ''}`} aria-pressed={placing} onClick={() => { setPlacing(x => !x); setDraft(null); setActive(null) }}><Icon name="plus" size={18} /> Stecknadel</button>}</>}
-      onToggleMap={readOnly ? undefined : () => change(updateImage(image, { kind: image.kind === 'map' ? '' : 'map' }))}
-      onGoTo={onGoTo && image.from?.cfi && !readOnly ? () => onGoTo(image.from.cfi) : undefined}
-      picker={readOnly || !targets ? undefined : <LinkPicker image={image} targets={targets} onToggle={t => change(updateImage(image, { links: toggleLink(image, t) }))} />}>
-      {sceneOpen && book && <ScenePicker image={image} chapters={book.chapters} onChange={scene => change(updateImage(image, { scene, sceneSeen: !!scene && !book.locked({ ...image, scene, sceneSeen: false }) }))} />}
-      {(placing || pin) && (
+      overlay={isMap && <PinDots pins={pins} active={active} draft={draft} colorFor={colorFor} onPick={p => { setActive(p.id); setDraft(null); setOpen(null) }} />}
+      placing={placing} onPoint={p => { setDraft(p); setActive(null) }}
+      tools={readOnly ? undefined : (
+        <>
+          {open === 'link' && <div className="img-viewer-links"><LinkPicker image={image} targets={targets ?? []} onToggle={t => change(updateImage(image, { links: toggleLink(image, t) }))} /></div>}
+          {open === 'scene' && book && <ScenePicker image={image} chapters={book.chapters} onChange={scene => change(updateImage(image, { scene, sceneSeen: !!scene && !book.locked({ ...image, scene, sceneSeen: false }) }))} />}
+          {placing && (
+            <div className="img-viewer-links">
+              {!draft ? <p className="pin-hint">Tippe auf die Stelle der Karte, an die die Stecknadel soll.</p>
+                : <PinForm point={draft} targets={free} here={book?.here()} onCancel={() => { setDraft(null); setOpen(null) }}
+                    onSave={p => { setDraft(null); setOpen(null); change(updateImage(image, { pins: [...pins, p] })) }} />}
+            </div>
+          )}
+          <div className="img-viewer-actions">
+            {isMap && <Tool id="pin" icon="plus">Stecknadel</Tool>}
+            {targets && <Tool id="link" icon="link">Zuordnen{image.links?.length ? ` (${image.links.length})` : ''}</Tool>}
+            {book?.chapters.length > 0 && <Tool id="scene" icon="list">{image.scene ? image.scene.label : 'Kapitel'}</Tool>}
+            <button className={`btn ${isMap ? 'active' : ''}`} aria-pressed={isMap} onClick={() => change(updateImage(image, { kind: isMap ? '' : 'map' }))}><Icon name="map" size={18} /> {isMap ? 'Ist eine Karte ✓' : 'Als Karte merken'}</button>
+            {onGoTo && image.from?.cfi && <button className="btn" onClick={() => onGoTo(image.from.cfi)}>Zur Stelle im Buch</button>}
+          </div>
+        </>
+      )}>
+      {pin && (
         <div className="img-viewer-links">
-          {placing && !draft && <p className="pin-hint">Tippe auf die Stelle der Karte, an die die Stecknadel soll.</p>}
-          {placing && draft && <PinForm point={draft} targets={targets ?? []} here={book?.here()} onCancel={() => { setDraft(null); setPlacing(false) }}
-            onSave={p => { setDraft(null); setPlacing(false); change(updateImage(image, { pins: [...pins, p] })) }} />}
-          {pin && !placing && <PinInfo pin={pin} onClose={() => setActive(null)}
+          <PinInfo pin={pin} onClose={() => setActive(null)}
             onGoTo={book && !readOnly ? cfi => { onClose(); book.goTo(cfi) } : undefined}
             onEntity={book ? (c, l) => { onClose(); book.openEntity(c, l) } : undefined}
-            onRemove={readOnly ? undefined : () => { setActive(null); change(updateImage(image, { pins: pins.filter(x => x.id !== pin.id) })) }} />}
+            onRemove={readOnly || !editing ? undefined : () => { setActive(null); change(updateImage(image, { pins: pins.filter(x => x.id !== pin.id) })) }} />
         </div>
       )}
-      {images}
+      {!editing && images}
     </ImageViewer>
   )
 }

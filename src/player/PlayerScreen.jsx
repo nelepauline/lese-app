@@ -238,7 +238,7 @@ export default function PlayerScreen({ id }) {
       )}
 
       {panel === 'notebook' && (
-        <NotebookPanel bookId={id} tabs={['highlights', 'images']} highlights={marks} categories={categories}
+        <NotebookPanel bookId={id} tabs={['images']} highlights={marks} onChanged={() => reloadMarks()} categories={categories}
           onSelect={t => { if (typeof t === 'number') audio.seekTo(t); setPanel(null) }}
           onOpenHighlight={h => { setPanel(null); setHlSheet({ h }) }} onClose={() => setPanel(null)} />
       )}

@@ -8,10 +8,10 @@ export function PinDots({ pins, active, draft, colorFor, onPick }) {
   return (
     <>
       {pins.map(p => (
-        <button key={p.id} className={`map-pin ${active === p.id ? 'active' : ''}`} style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%`, '--pin': colorFor(p) }}
+        <button key={p.id} className={`map-pin ${active === p.id ? 'active' : ''}`} style={{ left: `calc(var(--x) + var(--w) * ${p.x})`, top: `calc(var(--y) + var(--h) * ${p.y})`, '--pin': colorFor(p) }}
           onClick={e => { e.stopPropagation(); onPick(p) }} aria-label={`Stecknadel ${p.label}`}><i /><span>{p.label}</span></button>
       ))}
-      {draft && <span className="map-pin active" style={{ left: `${draft.x * 100}%`, top: `${draft.y * 100}%`, '--pin': '#e0457b' }}><i /></span>}
+      {draft && <span className="map-pin active" style={{ left: `calc(var(--x) + var(--w) * ${draft.x})`, top: `calc(var(--y) + var(--h) * ${draft.y})`, '--pin': '#e0457b' }}><i /></span>}
     </>
   )
 }
@@ -29,7 +29,7 @@ export function PinForm({ point, targets, here, onSave, onCancel }) {
         <button type="button" className="btn" onClick={onCancel}>Abbrechen</button>
       </form>
       {here?.cfi && <p className="small">Ein eigener Name führt später zu der Seite, auf der du gerade bist{here.chapter ? ` (${here.chapter})` : ''}.</p>}
-      {groups.length > 0 && <p className="small">Oder etwas wählen, das du schon markiert hast:</p>}
+      {groups.length > 0 && <p className="small">Oder etwas wählen, das du markiert und noch nicht gesetzt hast:</p>}
       <div className="hl-chips wrap">
         {groups.flatMap(({ cat, items }) => items.map(t => (
           <button key={cat.id + t.key} className="hl-chip" onClick={() => save({ label: t.label, link: { catId: t.catId, key: t.key, label: t.label }, ...(t.cfi ? { cfi: t.cfi, chapter: t.chapter } : {}) })}>

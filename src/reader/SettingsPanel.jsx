@@ -30,6 +30,9 @@ export default function SettingsPanel({ onClose }) {
     else set({ font: key, ...(s.font === 'dyslexic' ? { justify: s.justifyBefore ?? s.justify } : {}) })
   }
 
+  const fullscreen = async () => {
+    try { document.fullscreenElement ? await document.exitFullscreen() : await document.documentElement.requestFullscreen() } catch { alert('Dieses Gerät erlaubt das Vollbild hier nicht.') }
+  }
   return (
     <Sheet title="Darstellung" onClose={onClose}>
       <div className="settings">
@@ -96,14 +99,14 @@ export default function SettingsPanel({ onClose }) {
 
         <label className="check">
           <input type="checkbox" checked={s.nameMarks !== false} onChange={e => set({ nameMarks: e.target.checked })} />
-          Bekannte Personen und Orte überall farbig markieren
+          Bekannte Personen, Orte und Lore überall farbig markieren
         </label>
 
-        {document.fullscreenEnabled && (
-          <button className="btn" onClick={() => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {})}>
-            Vollbild an/aus (ohne Uhr und Akku oben)
-          </button>
-        )}
+        <label className="check">
+          <input type="checkbox" checked={s.fullPage !== false} onChange={e => set({ fullPage: e.target.checked })} />
+          Ganze Seite zum Lesen (Leiste oben nur beim Antippen)
+        </label>
+        {document.fullscreenEnabled && !navigator.standalone && <button className="btn" onClick={fullscreen}>Vollbild an/aus</button>}
 
         <label>Hintergrund-Geräusch</label>
         {/* direkt beim Antippen starten – das iPhone erlaubt Ton nur nach einer Berührung */}

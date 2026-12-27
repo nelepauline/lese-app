@@ -3,28 +3,23 @@
 import { useEffect, useState } from 'react'
 import Sheet from '../components/Sheet.jsx'
 import { colorOf, reactionEmoji } from '../services/highlights.js'
-import { isLinked } from '../services/bookImages.js'
-import { ImageStrip, useBlobUrls } from './ImageLinks.jsx'
+import { Avatar, ImageStrip, usePortraits } from './ImageLinks.jsx'
 import { percent, timeAgo } from '../lib/format.js'
 
 function CastList({ cast, images, onEntity, empty }) {
-  const pics = cast.map(c => images.find(i => i.kind !== 'map' && isLinked(i, c.e.catId, c.e.key))).filter(Boolean)
-  const urls = useBlobUrls(pics)
+  const portraits = usePortraits(images, cast.map(c => c.e))
   if (!cast.length) return <p className="muted small">{empty}</p>
   const groups = [...new Map(cast.map(c => [c.e.catId, c.e.cat])).values()]
   return groups.map(cat => (
     <div key={cat.id} className="cast-group">
       <span className="muted small">{cat.name}</span>
       <ul className="cast">
-        {cast.filter(c => c.e.catId === cat.id).map(({ e, count }) => {
-          const pic = pics.find(i => isLinked(i, e.catId, e.key))
-          return (
+        {cast.filter(c => c.e.catId === cat.id).map(({ e }) => (
             <li key={e.id}><button onClick={() => onEntity(e.id)}>
-              {pic ? <img src={urls.get(pic.id)} alt="" /> : <span className="cast-letter" style={{ background: colorOf(cat.color).mark }}>{e.label[0]}</span>}
-              <span><b>{e.label}</b><small className="muted">{count}×</small></span>
+              <Avatar e={e} url={portraits.get(e.id)} />
+              <span><b>{e.label}</b>{e.groups[0] && <small className="muted">{e.groups[0]}</small>}</span>
             </button></li>
-          )
-        })}
+          ))}
       </ul>
     </div>
   ))

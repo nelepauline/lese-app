@@ -1,6 +1,6 @@
 // EPUB-Reader: zeigt das Buch mit foliate-js an und steuert Blättern,
 // Fortschritt, Inhaltsverzeichnis, Lesezeichen, Suche und Einstellungen.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { getBook, getFile, updateBook, listBookmarks, addBookmark, deleteBookmark, newId } from '../db/db.js'
 import { saveProgress, getProgress } from '../services/progress.js'
 import { updateSettings, useSettings, useSystemDark, activeScheme, pageTheme, schemeVars, schemeFromPage, MARGINS } from '../settings/settings.js'
@@ -24,7 +24,8 @@ import MapViewer from './MapViewer.jsx'
 import InkLayer from './InkLayer.jsx'
 import { linkTargets, SavedImageViewer, BookContext, sceneReached, useBlobUrls } from './ImageLinks.jsx'
 import { ChapterTab, RecapSheet } from './ChapterCast.jsx'
-import { buildEntities, buildMatcher, namesInDoc, textIndex, earlierNotes, entityId, blocksOf, pointIn } from './mentions.js'
+import { addGroup, groupsOf, leaveGroup } from './knowledge.js'
+import { isTerm, buildEntities, buildMatcher, namesInDoc, textIndex, earlierNotes, entityId, blocksOf, pointIn } from './mentions.js'
 import { listImages, addImage, updateImage } from '../services/bookImages.js'
 import { listInks, saveInk, removeInk, drawInk, fontSizeAt } from '../services/inks.js'
 import ReadaloudBar from './ReadaloudBar.jsx'
@@ -250,6 +251,7 @@ export default function Reader({ id }) {
           }
         } catch { /* egal */ }
         const next = {
+          section: d.section?.current,
           fraction: d.fraction ?? 0,
           chapter: d.tocItem?.label?.trim() ?? '',
           tocHref: d.tocItem?.href,
@@ -355,8 +357,8 @@ export default function Reader({ id }) {
     }
   }, [settings, ready, page.bg, page.fg, page.link]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Statusleiste in Seitenfarbe
-  useEffect(() => {
+  // Statusleiste in Seitenfarbe – schon vor dem ersten Zeichnen, sonst legt das iPad einen Schatten darunter
+  useLayoutEffect(() => {
     const root = document.documentElement, body = document.body
     root.style.setProperty('--status-bg', page.bg)
     // iPhone/iPad färben die Leiste mit Uhr und Akku nach dem Seitenhintergrund
@@ -677,7 +679,7 @@ export default function Reader({ id }) {
     else if (markPlace.current?.id === h.id) place = markPlace.current
     const cat = categoriesRef.current.find(c => c.id === h.catId)
     const eid = entityId(h.catId, h.text)
-    if (!cat?.group || !indexRef.current) return
+    if (!isTerm(h, cat) || !indexRef.current) return
     const entity = buildEntities([...highlightsRef.current.filter(x => x.id !== h.id), ...earlier.highlights, h], categoriesRef.current).get(eid)
     if (!entity) return
     const limit = place ? limitOf({ index: place.index, range: place.range }, true) : readLimit()
@@ -703,9 +705,10 @@ export default function Reader({ id }) {
   }
   async function deleteHl(h, sure) {
     if (!sure && !confirm('Markierung löschen?')) return
-    // Andere Namen und Beziehungen an die nächste Markierung derselben Person weitergeben
-    const heir = (h.aliases?.length || h.relations?.length) && highlightsRef.current.find(x => x.id !== h.id && entityId(x.catId, x.text) === entityId(h.catId, h.text))
-    if (heir) replaceHighlight(await updateHighlight(heir, { aliases: [...new Set([...(heir.aliases ?? []), ...(h.aliases ?? [])])], relations: [...(heir.relations ?? []), ...(h.relations ?? [])] }))
+    // Andere Namen, Gruppen, Notizen und Verbindungen an die nächste Markierung derselben Person weitergeben
+    const heir = (h.aliases?.length || h.relations?.length || h.groups?.length || h.notes?.length || h.portrait) && highlightsRef.current.find(x => x.id !== h.id && entityId(x.catId, x.text) === entityId(h.catId, h.text))
+    if (heir) replaceHighlight(await updateHighlight(heir, { aliases: [...new Set([...(heir.aliases ?? []), ...(h.aliases ?? [])])], relations: [...(heir.relations ?? []), ...(h.relations ?? [])],
+      groups: [...new Set([...(heir.groups ?? []), ...(h.groups ?? [])])], notes: [...(heir.notes ?? []), ...(h.notes ?? [])], portrait: heir.portrait || h.portrait || '' }))
     await removeHighlight(h)
     viewRef.current?.deleteAnnotation({ value: h.cfi })
     const list = highlightsRef.current.filter(x => x.id !== h.id)
@@ -749,6 +752,16 @@ export default function Reader({ id }) {
     walk(toc)
     return out
   }, [toc])
+  // Anfang und Ende des Kapitels (Anteil am ganzen Buch) für den Balken unten
+  const chapterSpan = useMemo(() => {
+    const fr = viewRef.current?.getSectionFractions() ?? []
+    const i = loc?.section
+    if (i == null || fr.length < 2) return [0, 1]
+    const starts = [...new Set(chapterList.map(c => c.index))].sort((a, b) => a - b)
+    const from = starts.filter(x => x <= i).at(-1) ?? 0, to = starts.find(x => x > i) ?? fr.length - 1
+    return [fr[from] ?? 0, Math.min(1, fr[to] ?? 1)]
+  }, [chapterList, loc?.section])
+  const inChapter = loc ? Math.min(1, Math.max(0, (loc.fraction - chapterSpan[0]) / Math.max(1e-6, chapterSpan[1] - chapterSpan[0]))) : 0
   const maps = useMemo(() => allImages.filter(i => i.kind === 'map'), [allImages])
   const targets = useMemo(() => linkTargets(highlights, categories), [highlights, categories])
   const reloadImages = () => listImages(id).then(setImages)
@@ -790,20 +803,27 @@ export default function Reader({ id }) {
   }
   const readLimit = () => limitOf(placeRef.current) ?? { index: 0, block: 0, offset: 0 }
   const openEntityRef = useRef(null)
-  openEntityRef.current = eid => {
+  // back: aus dem Wissensbuch geöffnet → beim Schließen dorthin zurück
+  openEntityRef.current = (eid, back) => {
     setHlSheet(null); setPanel(null); setReactFor(null); setMarkInfo(null)
-    setEntityOpen({ id: eid, limit: readLimit() })
+    setEntityOpen({ id: eid, limit: readLimit(), back })
   }
   const openEntityFor = (catId, text) => openEntityRef.current(entityId(catId, text))
   const entity = entityOpen && entities.get(entityOpen.id)
   const entityList = useMemo(() => [...entities.values()], [entities])
+  // Wissen geändert: eigenes Buch direkt, Markierung aus einem früheren Band neu laden
+  const knowledgeChanged = h => { if (h.bookId === id) replaceHighlight(h); else earlierNotes(meta).then(x => setEarlier(e => ({ ...x, index: e.index }))) }
+  // Gruppen direkt beim Markieren
+  const markEntity = reactFor && isTerm(reactFor, categories.find(c => c.id === reactFor.catId)) ? entities.get(entityId(reactFor.catId, reactFor.text)) : null
+  const markGroups = markEntity && { all: groupsOf(entityList.filter(e => e.catId === markEntity.catId)), on: markEntity.groups,
+    toggle: g => markEntity.groups.includes(g) ? leaveGroup(markEntity, g, knowledgeChanged) : addGroup(markEntity, id, g, knowledgeChanged) }
   function openRecap() {
     setPanel(null); setRecapOffer(null); setSelection(null); setReactFor(null)
     setRecap({ limit: limitOf(placeRef.current, true) ?? { index: 0, block: 0, offset: 0 }, loc })
   }
   const bookContext = {
     chapters: chapterList, locked,
-    here: () => ({ cfi: loc?.startCfi ?? loc?.cfi, chapter: loc?.chapter ?? '' }),
+    here: () => ({ cfi: loc?.startCfi ?? loc?.cfi, chapter: loc?.chapter ?? '', title: meta?.title }),
     goTo: cfi => { setMapsOpen(false); setBookImage(null); setSceneOpen(null); setEntityOpen(null); goTo(cfi) },
     openEntity: (catId, name) => { setMapsOpen(false); setBookImage(null); setSceneOpen(null); openEntityFor(catId, name) },
   }
@@ -1155,7 +1175,7 @@ export default function Reader({ id }) {
 
   return (
     <BookContext.Provider value={bookContext}>
-    <div className={`reader ${chrome ? 'chrome-visible' : 'chrome-hidden'}`}
+    <div className={`reader ${chrome ? 'chrome-visible' : 'chrome-hidden'} ${settings.fullPage !== false ? 'full-page' : ''}`}
       data-theme={page.dark ? 'dark' : 'light'}
       style={settings.theme === 'scheme' ? undefined : schemeVars(schemeFromPage(page, scheme))}>
       <header className="reader-bar reader-top">
@@ -1178,7 +1198,7 @@ export default function Reader({ id }) {
         )}
         <button className="icon-btn" onClick={() => setPanel('toc')} aria-label="Inhalt"><Icon name="list" /></button>
         <button className="icon-btn" onClick={() => setPanel('search')} aria-label="Suchen"><Icon name="search" /></button>
-        <button className="icon-btn" onClick={() => { setNotebookTab('highlights'); setPanel('notebook') }} aria-label="Notizbuch: Markierungen, Lesezeichen, Bilder" title="Notizbuch">
+        <button className="icon-btn" onClick={() => { setNotebookTab('highlights'); setPanel('notebook') }} aria-label="Wissensbuch: Personen, Orte, Lore, Zitate, Bilder" title="Wissensbuch">
           <Icon name="notebook" />
         </button>
         {maps.length > 0 && (
@@ -1204,6 +1224,7 @@ export default function Reader({ id }) {
         <MarkPanel categories={categories} highlight={selection ? null : reactFor}
           text={selection?.text} onPick={pickCategory} onReact={react} onNote={noteOnMark} onNoteOpen={() => reactFor ?? pickCategory(fallbackCat())}
           info={!selection ? markInfo?.text : null} onInfo={() => openEntityRef.current(markInfo.id)}
+          groups={!selection ? markGroups : null}
           onBookmark={() => setLineBookmark()}
           onLookup={selection ? () => setLookup({
             text: selection.text,
@@ -1294,12 +1315,12 @@ export default function Reader({ id }) {
       )}
 
       <footer className="reader-bar reader-bottom">
-        {chrome && ready && (
-          <input type="range" className="slider" min="0" max="1" step="0.001"
-            style={{ '--p': `${(loc?.fraction ?? 0) * 100}%` }}
-            value={loc?.fraction ?? 0} aria-label="Position im Buch"
-            onChange={e => viewRef.current?.goToFraction(parseFloat(e.target.value))} />
-        )}
+        {chrome && ready ? (
+          <input type="range" className="slider" min="0" max="0.995" step="0.005"
+            style={{ '--p': `${inChapter * 100}%` }}
+            value={inChapter} aria-label="Position im Kapitel"
+            onChange={e => viewRef.current?.goToFraction(chapterSpan[0] + parseFloat(e.target.value) * (chapterSpan[1] - chapterSpan[0]))} />
+        ) : ready && <div className="chapter-line" aria-hidden="true"><span style={{ width: `${inChapter * 100}%` }} /></div>}
         <div className="reader-status">
           <span className="reader-chapter">{loc?.chapter}</span>
           <span>
@@ -1322,8 +1343,8 @@ export default function Reader({ id }) {
       {panel === 'notebook' && (
         <NotebookPanel bookId={id} tab={notebookTab} highlights={highlights} categories={categories} bookmarks={bookmarks}
           onSelect={goTo} onDeleteBookmark={removeBookmark} onClose={closePanel}
-          onOpenHighlight={h => { setPanel(null); setHlSheet({ h }) }} onSearch={searchFor}
-          onEntity={openEntityFor} onImages={reloadImages}
+          onOpenHighlight={h => { setPanel(null); setHlSheet({ h }) }} entities={entityList} images={allImages}
+          onEntity={eid => openEntityRef.current(eid, true)} onImages={reloadImages} onChanged={knowledgeChanged}
           chapter={indexRef.current && <ChapterTab index={indexRef.current} entities={entityList} limit={readLimit()} here={viewRef.current?.renderer?.getContents?.()[0]?.index}
             images={allImages} targets={targets} onImages={reloadImages} onEntity={eid => openEntityRef.current(eid)} onRecap={openRecap} />} />
       )}
@@ -1332,11 +1353,11 @@ export default function Reader({ id }) {
           onChange={replaceHighlight} onDelete={deleteHl} onSearch={searchFor} onEntity={openEntityFor} onClose={() => setHlSheet(null)} />
       )}
       {entity && meta && indexRef.current && (
-        <EntitySheet key={entity.id} entity={entity} book={meta} index={{ find: indexRef.current.find, cfiOf: (_, it) => indexRef.current.cfiOf(viewRef.current, it) }}
-          limit={entityOpen.limit} earlier={earlier} images={allImages} targets={targets} entities={entityList} onOpen={eid => openEntityRef.current(eid)}
+        <EntitySheet key={entity.id} entity={entity} bookId={id} index={{ find: indexRef.current.find, together: indexRef.current.together, cfiOf: (_, it) => indexRef.current.cfiOf(viewRef.current, it) }}
+          limit={entityOpen.limit} earlier={earlier} images={allImages} targets={targets} entities={entityList} onOpen={eid => openEntityRef.current(eid, entityOpen.back)}
           onGoTo={cfi => { setEntityOpen(null); goTo(cfi) }} onImages={reloadImages}
-          onChanged={h => { if (h.bookId === id) replaceHighlight(h); else earlierNotes(meta).then(x => setEarlier(e => ({ ...x, index: e.index }))) }}
-          onClose={() => setEntityOpen(null)} />
+          onChanged={knowledgeChanged} onEdit={h => { setEntityOpen(null); setHlSheet({ h }) }}
+          onClose={() => { setEntityOpen(null); if (entityOpen.back) { setNotebookTab(`cat:${entity.catId}`); setPanel('notebook') } }} />
       )}
       {bookImage && (bookImage.saved ? (
         <SavedImageViewer image={bookImage.saved} url={bookImage.url} targets={targets} onClose={closePicture}
@@ -1495,8 +1516,8 @@ function applySettings(view, s, page) {
   r.setAttribute('max-inline-size', '720px')
   r.setAttribute('max-column-count', '2')
   r.setStyles?.(bookCss(s, page))
-  // Pastellfarben: auf hellem Papier "multiplizieren", im Dunkeln etwas zurücknehmen
+  // Pastellfarben mit 50 % Deckkraft: auf hellem Papier "multiplizieren"
   const dark = !!page.dark
-  view.style.setProperty('--overlayer-highlight-opacity', dark ? '.38' : '.6')
+  view.style.setProperty('--overlayer-highlight-opacity', '.5')
   view.style.setProperty('--overlayer-highlight-blend-mode', dark ? 'normal' : 'multiply')
 }

@@ -9,6 +9,9 @@ import { initCloud } from './services/cloud/cloudLibrary.js'
 import { scheduleSync } from './services/sync/sync.js'
 import { initHardcover, setDeviceSyncHook } from './services/hardcover/hardcover.js'
 
+// iPad als App vom Home-Bildschirm: iPadOS macht den obersten Streifen unscharf → Abstand halten
+if (navigator.standalone && navigator.maxTouchPoints > 1 && /iPad|Macintosh/.test(navigator.userAgent)) document.documentElement.classList.add('ipad-app')
+
 initAppUpdate()
 initCloud()
 setDeviceSyncHook(() => scheduleSync(3000))

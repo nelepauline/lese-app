@@ -6,7 +6,7 @@ import Icon from '../components/Icon.jsx'
 
 // highlight: die gerade erstellte Markierung (oder null, solange nur Text ausgewählt ist)
 // info: Hinweis zu Person/Ort, z. B. „kam schon 12× vor“
-export default function MarkPanel({ categories, highlight, onPick, onReact, onNote, onNoteOpen, onDone, onRemove, onBookmark, onSpicy, onLookup, text, info, onInfo }) {
+export default function MarkPanel({ categories, highlight, onPick, onReact, onNote, onNoteOpen, onDone, onRemove, onBookmark, onSpicy, onLookup, text, info, onInfo, groups }) {
   const [levels, setLevels] = useState(false)
   const [copied, setCopied] = useState(false)
   const [note, setNote] = useState(null)       // null = Feld zu
@@ -60,6 +60,13 @@ export default function MarkPanel({ categories, highlight, onPick, onReact, onNo
         <button className="hl-info" onClick={onInfo}>
           <span>{info}</span><Icon name="chevron" size={16} />
         </button>
+      )}
+      {groups && (
+        <div className="hl-chips hl-groups" aria-label="Gruppe">
+          <span className="muted small">Gruppe</span>
+          {groups.all.map(g => <button key={g} className={`hl-chip ${groups.on.includes(g) ? 'active' : ''}`} aria-pressed={groups.on.includes(g)} onClick={() => groups.toggle(g)}>{g}</button>)}
+          <button className="hl-chip" onClick={() => { const v = prompt('Name der Gruppe')?.trim(); if (v && !groups.on.includes(v)) groups.toggle(v) }}>+ Neu</button>
+        </div>
       )}
       <div className="hl-react-row">
         <div className="hl-reactions">

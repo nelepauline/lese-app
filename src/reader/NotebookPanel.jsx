@@ -1,180 +1,236 @@
-// Notizbuch im Reader: Markierungen (nach Kategorie, gleiche Namen
-// zusammengefasst), Lesezeichen und eigene Bilder (z. B. Karten).
+// Wissensbuch: gesammeltes Wissen zu Personen, Orten und Lore als Karten,
+// dazu Zitate, Lesezeichen und eigene Bilder (z. B. Karten).
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import Sheet from '../components/Sheet.jsx'
 import Icon from '../components/Icon.jsx'
 import { BookmarkList } from './BookmarksPanel.jsx'
 import CategoryEditor from './CategoryEditor.jsx'
-import { BookContext, SavedImageViewer, ImageStrip, linkTargets, useBlobUrls } from './ImageLinks.jsx'
-import { cleanName } from './mentions.js'
-import { colorOf, REACTIONS, reactionEmoji, groupKey } from '../services/highlights.js'
+import EntitySheet from './EntitySheet.jsx'
+import { Avatar, BookContext, SavedImageViewer, ImageStrip, linkTargets, useBlobUrls, usePortraits } from './ImageLinks.jsx'
+import { buildEntities, isTerm } from './mentions.js'
+import { addGroup, groupsOf, leaveGroup, linksOf } from './knowledge.js'
+import { colorOf, REACTIONS, reactionEmoji } from '../services/highlights.js'
 import { listImages, addImage, isLinked } from '../services/bookImages.js'
 import { clock } from '../lib/format.js'
-
-const ALL_TABS = [['highlights', 'Markierungen'], ['bookmarks', 'Lesezeichen'], ['images', 'Bilder']]
 
 // Text einer Markierung; bei Hörbüchern ohne Stichwort die Zeit
 const labelOf = h => h.text?.trim() || (h.position != null ? `⏱ ${clock(h.position)}` : '')
 const whereOf = h => [h.chapter, h.position != null ? clock(h.position) : h.fraction != null ? `${Math.round(h.fraction * 100)} %` : ''].filter(Boolean).join(' · ')
 
-export default function NotebookPanel({
-  bookId, tab: initialTab = 'highlights', tabs = ['highlights', 'bookmarks', 'images'], highlights, categories, bookmarks = [],
-  onSelect, onOpenHighlight, onDeleteBookmark, onSearch, onEntity, onImages, chapter, onClose,
-}) {
-  const [tab, setTab] = useState(initialTab)
+export default function NotebookPanel({ onClose, ...rest }) {
   const [editCats, setEditCats] = useState(false)
-
   return (
-    <Sheet title={editCats ? 'Kategorien' : 'Notizbuch'} onClose={editCats ? () => setEditCats(false) : onClose}>
-      {editCats ? <CategoryEditor categories={categories} highlights={highlights} onDone={() => setEditCats(false)} /> : (
-        <>
-          <nav className="segmented nb-tabs" aria-label="Bereich">
-            {[...ALL_TABS.filter(([key]) => tabs.includes(key)), ...(chapter ? [['chapter', 'Kapitel']] : [])].map(([key, label]) => (
-              <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>
-            ))}
-          </nav>
-          {tab === 'highlights' && (
-            <HighlightOverview highlights={highlights} categories={categories} onSelect={onSelect}
-              onOpen={onOpenHighlight} onSearch={onSearch} onEntity={onEntity} onImages={onImages} onEditCategories={() => setEditCats(true)} />
-          )}
-          {tab === 'chapter' && chapter}
-          {tab === 'bookmarks' && <BookmarkList bookmarks={bookmarks} onSelect={onSelect} onDelete={onDeleteBookmark} />}
-          {tab === 'images' && <ImageGallery bookId={bookId} targets={linkTargets(highlights, categories)} onGoTo={onSelect} onImages={onImages} />}
-        </>
-      )}
+    <Sheet title={editCats ? 'Kategorien' : 'Wissensbuch'} wide onClose={editCats ? () => setEditCats(false) : onClose}>
+      {editCats ? <CategoryEditor categories={rest.categories} highlights={rest.highlights} onDone={() => setEditCats(false)} />
+        : <Notebook {...rest} onEditCategories={() => setEditCats(true)} />}
     </Sheet>
   )
 }
 
-// ---------------------------------------------------------------------------
-export function HighlightOverview({ highlights, categories, onSelect, onOpen, onSearch, onEntity, onImages, onEditCategories }) {
-  // Bilder, die einer Person, einem Ort oder einer Markierung zugeordnet sind
-  const [images, setImages] = useState([])
-  const bookIds = [...new Set(highlights.map(h => h.bookId))].sort().join('|')
-  const loadImages = () => Promise.all(bookIds.split('|').filter(Boolean).map(listImages)).then(l => setImages(l.flat()))
-  useEffect(() => { loadImages() }, [bookIds]) // eslint-disable-line react-hooks/exhaustive-deps
+// Wissensbuch: je Kategorie mit „Überall im Text markieren“ eine Seite mit Karten,
+// dazu Zitate & Notizen, Kapitel, Bilder und Lesezeichen.
+// Im Reader kommen entities/images/onEntity von außen (mit früheren Bänden, ohne Spoiler),
+// sonst (Hörbuch, „Gelesen“) werden sie hier aus den Markierungen gebaut.
+export function Notebook({
+  bookId, tab: start, tabs = ['bookmarks', 'images'], highlights, categories, bookmarks = [], entities: given, images: givenImages,
+  onSelect, onOpenHighlight, onDeleteBookmark, onEntity, onImages, onChanged, onEditCategories, chapter,
+}) {
+  const [loaded, setLoaded] = useState([])
+  const bookIds = [...new Set([bookId, ...highlights.map(h => h.bookId)])].sort().join('|')
+  const load = () => givenImages ? null : Promise.all(bookIds.split('|').map(id => listImages(id))).then(l => setLoaded(l.flat()))
+  useEffect(() => { load() }, [bookIds]) // eslint-disable-line react-hooks/exhaustive-deps
+  const images = givenImages ?? loaded
+  const entities = useMemo(() => given ?? [...buildEntities(highlights, categories).values()], [given, highlights, categories])
   const targets = useMemo(() => linkTargets(highlights, categories), [highlights, categories])
+  const changedImages = () => { load(); onImages?.() }
+
+  const terms = categories.filter(c => c.group)
+  const list = [...terms.map(c => [`cat:${c.id}`, c.name, colorOf(c.color).chip]), ['notes', 'Zitate & Notizen'],
+    ...(chapter ? [['chapter', 'Kapitel']] : []), ...(tabs.includes('images') ? [['images', 'Bilder']] : []), ...(tabs.includes('bookmarks') ? [['bookmarks', 'Lesezeichen']] : [])]
+  const [tab, setTab] = useState(() => list.some(([k]) => k === start) ? start
+    : (list.find(([k]) => entities.some(e => `cat:${e.catId}` === k)) ?? (highlights.length ? list.find(([k]) => k === 'notes') : list[0]))[0])
+  const cat = terms.find(c => `cat:${c.id}` === tab)
+  const [openId, setOpenId] = useState(null)
+  const local = !onEntity && entities.find(e => e.id === openId)
+  const openEntity = onEntity ?? setOpenId
+
+  return (
+    <>
+      <nav className="hl-chips lore-tabs" aria-label="Bereich">
+        {list.map(([key, label, dot]) => (
+          <button key={key} className={`hl-chip ${tab === key ? 'active' : ''}`} aria-pressed={tab === key} onClick={() => setTab(key)}>
+            {dot && <span className="hl-dot" style={{ background: dot }} />}{label}
+          </button>
+        ))}
+      </nav>
+      {cat && <TermPage key={cat.id} cat={cat} bookId={bookId} entities={entities} images={images} highlights={highlights}
+        onEntity={openEntity} onSelect={onSelect} onOpen={onOpenHighlight} onChanged={onChanged} />}
+      {tab === 'notes' && <HighlightOverview highlights={highlights} categories={categories} images={images} targets={targets} onSelect={onSelect} onOpen={onOpenHighlight} onImages={changedImages} />}
+      {tab === 'chapter' && chapter}
+      {tab === 'bookmarks' && <BookmarkList bookmarks={bookmarks} onSelect={onSelect} onDelete={onDeleteBookmark} />}
+      {tab === 'images' && <ImageGallery bookId={bookId} targets={targets} onGoTo={onSelect} onImages={changedImages} />}
+      {onEditCategories && (cat || tab === 'notes') && <div className="pad"><button className="btn small" onClick={onEditCategories}>Kategorien bearbeiten</button></div>}
+      {local && createPortal(
+        <EntitySheet key={local.id} entity={local} bookId={bookId} images={images} targets={targets} entities={entities} onOpen={setOpenId}
+          onEdit={h => { setOpenId(null); onOpenHighlight(h) }} onChanged={onChanged} onImages={changedImages} onClose={() => setOpenId(null)} />, document.body)}
+    </>
+  )
+}
+
+// ---- Karten einer Kategorie, nach Gruppen ----
+function TermPage({ cat, bookId, entities, images, highlights, onEntity, onSelect, onOpen, onChanged }) {
+  const [q, setQ] = useState('')
+  const [group, setGroup] = useState(null)
+  const [editing, setEditing] = useState(null)     // Gruppenname, '' = neu, null = zu
+  const mine = useMemo(() => entities.filter(e => e.catId === cat.id).sort((a, b) => a.label.localeCompare(b.label, 'de')), [entities, cat.id])
+  const portraits = usePortraits(images, entities)
+  const groups = groupsOf(mine)
+  const active = groups.includes(group) ? group : null
+  const low = s => s.toLocaleLowerCase('de')
+  const shown = mine.filter(e => (!active || e.groups.includes(active)) && [...e.names, ...e.groups].some(n => low(n).includes(low(q.trim()))))
+  const sections = active || !groups.length ? [[active, shown]]
+    : [...groups.map(g => [g, shown.filter(e => e.groups.includes(g))]), ['Ohne Gruppe', shown.filter(e => !e.groups.length)]].filter(([, l]) => l.length)
+  const passages = highlights.filter(h => h.catId === cat.id && !isTerm(h, cat))
+
+  if (!mine.length && !passages.length) return (
+    <p className="muted pad">Hier sammelst du {cat.name}. Markiere im Buch einmal einen Namen oder Begriff und tippe auf „{cat.name}“. Er ist dann überall farbig und bekommt hier eine Karte.</p>
+  )
+  return (
+    <div className="lore">
+      {mine.length > 8 && <input className="input lore-search" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={`${cat.name} suchen`} aria-label={`${cat.name} suchen`} />}
+      {mine.length > 0 && (
+        <div className="hl-chips lore-groups">
+          {groups.length > 0 && <button className={`hl-chip ${active ? '' : 'active'}`} onClick={() => setGroup(null)}>Alle</button>}
+          {groups.map(g => <button key={g} className={`hl-chip ${active === g ? 'active' : ''}`} onClick={() => setGroup(g)}>{g}</button>)}
+          <button className="hl-chip" onClick={() => setEditing('')}>+ Gruppe</button>
+        </div>
+      )}
+      {editing != null && <GroupEditor key={editing} name={editing} groups={groups} members={mine} bookId={bookId} onChanged={onChanged} onDone={n => { setEditing(null); if (active) setGroup(n || null) }} />}
+      {sections.map(([name, list]) => (
+        <section key={name ?? 'alle'}>
+          {name && <h3>{name}{groups.includes(name) && <button className="btn small" onClick={() => setEditing(name)}>Bearbeiten</button>}</h3>}
+          <ul className="lore-grid">{list.map(e => <TermCard key={e.id} e={e} entities={entities} portraits={portraits} onOpen={() => onEntity(e.id)} />)}</ul>
+        </section>
+      ))}
+      {mine.length > 0 && !shown.length && <p className="muted small">Nichts gefunden.</p>}
+      {passages.length > 0 && (
+        <section className="lore-passages">
+          <h3>Textstellen</h3>
+          <ul className="nb-list">{passages.map(h => <HighlightItem key={h.id} h={h} cat={cat} onSelect={onSelect} onOpen={onOpen} />)}</ul>
+        </section>
+      )}
+    </div>
+  )
+}
+function TermCard({ e, entities, portraits, onOpen }) {
+  const links = [...new Map(linksOf(e, entities).filter(l => l.e).map(l => [l.e.id, l])).values()]
+  const line = e.notes.at(-1)?.text ?? e.highlights.find(h => h.note)?.note ?? links[0]?.text ?? (e.aliases.length ? `auch: ${e.aliases.join(', ')}` : '')
+  return (
+    <li>
+      <button className="lore-card" onClick={onOpen} style={{ '--tone': colorOf(e.cat.color).mark }}>
+        <Avatar e={e} url={portraits.get(e.id)} size={72} />
+        <b>{e.label}</b>
+        {line && <span className="muted small lore-line">{line}</span>}
+        {links.length > 0 && (
+          <span className="lore-links" aria-label={`Verbunden mit ${links.map(l => l.label).join(', ')}`}>
+            {links.slice(0, 4).map(l => <Avatar key={l.e.id} e={l.e} url={portraits.get(l.e.id)} size={26} />)}
+            {links.length > 4 && <small className="muted">+{links.length - 4}</small>}
+          </span>
+        )}
+      </button>
+    </li>
+  )
+}
+// Gruppe anlegen oder ändern: Name und wer dazugehört
+function GroupEditor({ name: old, groups, members, bookId, onChanged, onDone }) {
+  const [name, setName] = useState(old)
+  const [ids, setIds] = useState(() => members.filter(e => old && e.groups.includes(old)).map(e => e.id))
+  async function save(e) {
+    e.preventDefault()
+    const n = name.trim()
+    if (!n || !ids.length) return
+    for (const m of members) {
+      if (old && (old !== n || !ids.includes(m.id))) await leaveGroup(m, old, onChanged)
+      if (ids.includes(m.id)) await addGroup(m, bookId, n, onChanged)
+    }
+    onDone(n)
+  }
+  async function dissolve() {
+    if (!confirm(`Gruppe „${old}“ auflösen? Die Karten selbst bleiben.`)) return
+    for (const m of members) await leaveGroup(m, old, onChanged)
+    onDone(null)
+  }
+  return (
+    <form className="group-editor" onSubmit={save}>
+      <input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Name der Gruppe, z. B. Brücke Vier" aria-label="Name der Gruppe" autoFocus={!old} />
+      {!old && groups.includes(name.trim()) && <p className="muted small">Diese Gruppe gibt es schon, die Neuen kommen dazu.</p>}
+      <div className="hl-chips wrap">
+        {members.map(e => <button type="button" key={e.id} className={`hl-chip ${ids.includes(e.id) ? 'active' : ''}`} aria-pressed={ids.includes(e.id)}
+          onClick={() => setIds(l => l.includes(e.id) ? l.filter(x => x !== e.id) : [...l, e.id])}>{e.label}</button>)}
+      </div>
+      <div className="entity-actions">
+        <button className="btn small btn-primary" disabled={!name.trim() || !ids.length}>Speichern</button>
+        <button type="button" className="btn small" onClick={() => onDone(old)}>Abbrechen</button>
+        {old && <button type="button" className="btn small btn-danger" onClick={dissolve}>Auflösen</button>}
+      </div>
+    </form>
+  )
+}
+
+// ---- Zitate, andere Markierungen und Notizen ----
+function HighlightOverview({ highlights: all, categories, images, targets, onSelect, onOpen, onImages }) {
   const book = useContext(BookContext)
-  const pics = { of: (catId, key) => images.filter(i => !book?.locked(i) && isLinked(i, catId, key)), targets, changed: () => { loadImages(); onImages?.() } }
+  const pics = { of: (catId, key) => images.filter(i => !book?.locked(i) && isLinked(i, catId, key)), targets, changed: onImages }
   const [catFilter, setCatFilter] = useState('all')
   const [reaction, setReaction] = useState('')
-  const [open, setOpen] = useState(null) // aufgeklappte Gruppe
-
-  const counts = useMemo(() => {
-    const m = {}
-    for (const h of highlights) m[h.catId] = (m[h.catId] ?? 0) + 1
-    return m
-  }, [highlights])
-
-  const filtered = highlights.filter(h =>
-    (catFilter === 'all' || h.catId === catFilter) && (!reaction || h.reaction === reaction))
-
+  // Namen und Begriffe stehen auf ihren Karten – hier nur, wenn etwas dazu notiert ist
+  const highlights = all.filter(h => h.note || h.reaction || !isTerm(h, categories.find(c => c.id === h.catId)))
+  const filtered = highlights.filter(h => (catFilter === 'all' || h.catId === catFilter) && (!reaction || h.reaction === reaction))
   // Kategorien in ihrer Reihenfolge; Markierungen ohne (gelöschte) Kategorie am Ende
   const known = new Set(categories.map(c => c.id))
   const sections = [
     ...categories.map(c => ({ cat: c, items: filtered.filter(h => h.catId === c.id) })),
     { cat: { id: '_none', name: 'Ohne Kategorie', color: 'stone', group: false }, items: filtered.filter(h => !known.has(h.catId)) },
   ].filter(s => s.items.length)
+  const used = categories.filter(c => highlights.some(h => h.catId === c.id))
 
-  if (!highlights.length) {
-    return (
-      <div className="pad nb-empty">
-        <p className="muted">{onSearch
-          ? 'Noch keine Markierungen. Markiere im Buch ein Wort oder einen Satz (lange drücken und ziehen) und tippe dann unten auf eine Kategorie.'
-          : 'Noch keine Markierungen. Tippe im Player auf „Markieren“, um dir die aktuelle Stelle zu merken.'}</p>
-        {onEditCategories && <button className="btn" onClick={onEditCategories}>Kategorien bearbeiten</button>}
-      </div>
-    )
-  }
-
+  if (!highlights.length) return <p className="muted pad">Noch keine Zitate oder Notizen.</p>
   return (
     <div className="nb-highlights">
-      <div className="hl-chips nb-filter">
-        <button className={`hl-chip ${catFilter === 'all' ? 'active' : ''}`} onClick={() => setCatFilter('all')}>
-          Alle <span className="muted">{highlights.length}</span>
-        </button>
-        {categories.filter(c => counts[c.id]).map(c => (
-          <button key={c.id} className={`hl-chip ${catFilter === c.id ? 'active' : ''}`} onClick={() => setCatFilter(c.id)}>
-            <span className="hl-dot" style={{ background: colorOf(c.color).chip }} />{c.name} <span className="muted">{counts[c.id]}</span>
-          </button>
-        ))}
-      </div>
+      {used.length > 1 && (
+        <div className="hl-chips nb-filter">
+          <button className={`hl-chip ${catFilter === 'all' ? 'active' : ''}`} onClick={() => setCatFilter('all')}>Alle</button>
+          {used.map(c => (
+            <button key={c.id} className={`hl-chip ${catFilter === c.id ? 'active' : ''}`} onClick={() => setCatFilter(c.id)}>
+              <span className="hl-dot" style={{ background: colorOf(c.color).chip }} />{c.name}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="hl-reactions nb-reaction-filter" aria-label="Nach Reaktion filtern">
         {REACTIONS.filter(([key]) => highlights.some(h => h.reaction === key)).map(([key, emoji, label]) => (
           <button key={key} className={reaction === key ? 'active' : ''} title={label} aria-label={label}
             onClick={() => setReaction(r => r === key ? '' : key)}>{emoji}</button>
         ))}
       </div>
-
-      {!sections.length && <p className="muted pad">Keine Markierungen für diesen Filter.</p>}
-
+      {!sections.length && <p className="muted pad">Nichts für diesen Filter.</p>}
       {sections.map(({ cat, items }) => (
         <section key={cat.id} className="nb-section">
-          <h3><span className="hl-dot" style={{ background: colorOf(cat.color).chip }} />{cat.name}
-            <span className="muted"> {items.length}</span></h3>
-          {cat.group ? <GroupedList items={items} cat={cat} open={open} setOpen={setOpen}
-            onSelect={onSelect} onOpen={onOpen} onSearch={onSearch} onEntity={onEntity} pics={pics} />
-            : <ul className="nb-list">{items.map(h => <HighlightItem key={h.id} h={h} cat={cat} onSelect={onSelect} onOpen={onOpen} pics={pics} />)}</ul>}
+          <h3><span className="hl-dot" style={{ background: colorOf(cat.color).chip }} />{cat.name}</h3>
+          <ul className="nb-list">{items.map(h => <HighlightItem key={h.id} h={h} cat={cat} onSelect={onSelect} onOpen={onOpen} pics={pics} />)}</ul>
         </section>
       ))}
-
-      {onEditCategories && <div className="pad"><button className="btn small" onClick={onEditCategories}>Kategorien bearbeiten</button></div>}
     </div>
   )
 }
 
-// Namen/Orte: gleiche Texte zusammengefasst, aufklappbar mit allen Stellen
-function GroupedList({ items, cat, open, setOpen, onSelect, onOpen, onSearch, onEntity, pics }) {
-  const groups = useMemo(() => {
-    const m = new Map()
-    for (const h of items) {
-      const k = groupKey(h.text) || h.id
-      if (!m.has(k)) m.set(k, { key: k, label: labelOf(h), items: [] })
-      m.get(k).items.push(h)
-    }
-    return [...m.values()].sort((a, b) => a.label.localeCompare(b.label, 'de'))
-  }, [items])
-
-  return (
-    <ul className="nb-list">
-      {groups.map(g => {
-        const id = cat.id + ':' + g.key
-        const isOpen = open === id
-        const own = pics.of(cat.id, groupKey(cleanName(g.label)))
-        const notes = g.items.filter(h => h.note).length
-        return (
-          <li key={id} className="nb-group">
-            <button className="nb-group-head" onClick={() => setOpen(isOpen ? null : id)} aria-expanded={isOpen}>
-              <span className="nb-name" style={{ background: colorOf(cat.color).mark + '66' }}>{g.label}</span>
-              <span className="muted small">{g.items.length}× {notes ? `· ${notes} Notiz${notes > 1 ? 'en' : ''}` : ''}{own.length ? ` · ${own.length} ${own.length > 1 ? 'Bilder' : 'Bild'}` : ''}</span>
-              <span className="muted nb-chevron">{isOpen ? '▾' : '▸'}</span>
-            </button>
-            {isOpen && (
-              <div className="nb-group-body">
-                <ImageStrip images={own} targets={pics.targets} onChanged={pics.changed} />
-                <ul className="nb-list">
-                  {g.items.map(h => <HighlightItem key={h.id} h={h} cat={cat} onSelect={onSelect} onOpen={onOpen} compact />)}
-                </ul>
-                {onEntity && <button className="btn small" onClick={() => onEntity(cat.id, g.label)}>Übersicht mit allen Stellen</button>}
-                {onSearch && !onEntity && <button className="btn small" onClick={() => onSearch(g.label)}>Alle Stellen im Buch suchen</button>}
-              </div>
-            )}
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-function HighlightItem({ h, cat, onSelect, onOpen, compact, pics }) {
-  const own = pics && !cat.group ? pics.of(cat.id, h.id) : []
+function HighlightItem({ h, cat, onSelect, onOpen, pics }) {
+  const own = pics ? pics.of(cat.id, h.id) : []
   return (
     <li className={`nb-item ${own.length ? 'with-pics' : ''}`}>
       <button className="nb-item-main" onClick={() => onSelect ? onSelect(h.position ?? h.cfi) : onOpen(h)}>
-        {!compact && <span className="nb-text" style={{ borderColor: colorOf(cat.color).chip }}>{labelOf(h)}</span>}
-        {compact && h.context && (
-          <span className="nb-context">…{h.context.pre}<mark style={{ background: colorOf(cat.color).mark + '99' }}>{h.text}</mark>{h.context.post}…</span>
-        )}
+        <span className="nb-text" style={{ borderColor: colorOf(cat.color).chip }}>{labelOf(h)}</span>
         <span className="nb-meta">
           {h.reaction && <span className="nb-emoji">{reactionEmoji(h.reaction)}</span>}
           {whereOf(h)}

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Sheet from '../components/Sheet.jsx'
 import Cover from '../components/Cover.jsx'
-import { HighlightOverview } from '../reader/NotebookPanel.jsx'
+import { Notebook } from '../reader/NotebookPanel.jsx'
 import HighlightSheet from '../reader/HighlightSheet.jsx'
 import { useCategories, listHighlights, removeHighlight } from '../services/highlights.js'
 import { useSyncState } from '../services/sync/sync.js'
@@ -37,7 +37,7 @@ export default function ReadSheet({ book, loaded, freeSize, onOpen, onUnload, on
 
   return (
     <>
-      <Sheet title="Gelesen" onClose={onClose}>
+      <Sheet title="Gelesen" wide onClose={onClose}>
         <div className="read-head">
           <div className="read-cover"><Cover book={book} /></div>
           <div className="read-info">
@@ -55,7 +55,8 @@ export default function ReadSheet({ book, loaded, freeSize, onOpen, onUnload, on
           </div>
         )}
         {highlights && (sorted.length
-          ? <HighlightOverview highlights={sorted} categories={categories} onOpen={setEditing} />
+          ? <Notebook bookId={book.id} tabs={['images']} highlights={sorted} categories={categories} onOpenHighlight={setEditing}
+              onChanged={n => setHighlights(list => list.map(x => x.id === n.id ? n : x))} />
           : <p className="muted pad">{book.fromHardcover ? 'Dieses Buch kommt aus deiner Hardcover-Bibliothek und liegt nicht in der App.' : 'In diesem Buch hast du nichts markiert.'}</p>)}
       </Sheet>
       {editing && (

@@ -3,6 +3,13 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.15', date: '2026-12-27', items: [
+      'Aus dem Notizbuch wird dein Wissensbuch: Karten mit Bild, eigenen Notizen, Gruppen und Verbindungen. Auch Lore-Begriffe sind jetzt überall im Text farbig.',
+      'Lesen auf der ganzen Seite, unten ein Balken fürs Kapitel. Bilder und Karten zoomen flüssig, Werkzeuge kommen erst mit „Bearbeiten“.',
+      'Reihen: Du siehst, wie viele Bände es gibt, und fehlende als leere Cover.',
+    ],
+  },
+  {
     version: '1.14', date: '2026-12-27', items: [
       'Fanart ohne Spoiler: Ordne ein Bild einem Kapitel zu. Es bleibt verdeckt, bis du so weit gelesen hast, und erscheint dann von selbst.',
     ],

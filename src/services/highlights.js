@@ -38,15 +38,19 @@ const CAT_KEY = 'lese-app:highlight-cats'   // { list: [{ id, name, color, group
 export const DEFAULT_CATEGORIES = [
   { id: 'people', name: 'Personen', color: 'sage', group: true },
   { id: 'places', name: 'Orte', color: 'sky', group: true },
-  { id: 'lore', name: 'Lore & Wissen', color: 'lavender', group: false },
+  { id: 'lore', name: 'Lore & Wissen', color: 'lavender', group: true, terms: true },
   { id: 'quotes', name: 'Zitate', color: 'butter', group: false },
   { id: 'other', name: 'Einfach markiert', color: 'rose', group: false },
 ]
 
+// Lore-Begriffe (z. B. „Bringer der Leere“) werden wie Namen überall markiert.
+// Einmalig für ältere Kategorien einschalten; abwählen bleibt danach möglich.
+const upgrade = list => list.map(c => c.id === 'lore' && c.terms === undefined ? { ...c, group: true, terms: true } : c)
+
 function loadCats() {
   try {
     const v = JSON.parse(localStorage.getItem(CAT_KEY))
-    if (v?.list?.length) return v
+    if (v?.list?.length) return { ...v, list: upgrade(v.list) }
   } catch { /* egal */ }
   return { list: DEFAULT_CATEGORIES, updatedAt: 0 }
 }
@@ -60,7 +64,7 @@ export const getCategoryData = () => cats
 // Vom Abgleich: neuere Kategorien von einem anderen Gerät übernehmen
 export function applyRemoteCategories(data) {
   if (!data?.list?.length || data.updatedAt <= cats.updatedAt) return false
-  cats = { list: data.list, updatedAt: data.updatedAt }
+  cats = { list: upgrade(data.list), updatedAt: data.updatedAt }
   try { localStorage.setItem(CAT_KEY, JSON.stringify(cats)) } catch { /* egal */ }
   emit()
   return true
