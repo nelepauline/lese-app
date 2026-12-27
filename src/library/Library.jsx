@@ -24,9 +24,9 @@ import { useViewsVersion, viewsChanged } from '../services/views.js'
 import ViewPanel from './ViewPanel.jsx'
 import HardcoverBook from './HardcoverBook.jsx'
 import SeriesReview from './SeriesReview.jsx'
-import { useHardcover, readBooksCached, refreshReadBooks, readingNowCached, refreshReadingNow } from '../services/hardcover/hardcover.js'
+import { useHardcover, readBooksCached, refreshReadBooks, readingNowCached, refreshReadingNow, mergeWith, splitFrom } from '../services/hardcover/hardcover.js'
 import { addReadBook } from '../services/readImport.js'
-import { hardcoverShelf, plain as plainTitle } from '../services/hardcover/readShelf.js'
+import { hardcoverShelf, sameBook, dayToTime, plain as plainTitle } from '../services/hardcover/readShelf.js'
 import { checkSeries, seriesInfo, useSeriesState, reviewList } from '../services/hardcover/series.js'
 import Plant, { seeded } from './Plant.jsx'
 
@@ -182,6 +182,8 @@ export default function Library() {
   const views = viewsByMode[mode]
   // Bücher, die nur auf Hardcover stehen („Lese ich“ und „Gelesen“)
   const hcOnly = useMemo(() => priv.unlocked || !allBooks ? [] : hardcoverShelf(allBooks, hcBooks), [allBooks, hcBooks, priv.unlocked])
+  // Ohne eigenes Lesedatum gilt das von Hardcover
+  const hcReadDate = book => Math.max(0, ...(hcBooks.read ?? []).filter(h => sameBook(book, h)).flatMap(h => h.finished).map(dayToTime).filter(Boolean))
   const shelfCounts = Object.fromEntries(SHELVES.map(([k]) => [k, [...(books ?? []), ...hcOnly].filter(b => shelfOf(b) === k).length]))
   // Ansicht des aktuellen Reiters (Pausiert/Gelesen nur, wenn es Bücher darin gibt)
   const viewKey = !VIEW_TABS.includes(tab) || (OPTIONAL_SHELVES.includes(tab) && !shelfCounts[tab]) ? 'reading' : tab
@@ -1027,7 +1029,10 @@ export default function Library() {
       {pinOpen && <PinDialog onClose={() => setPinOpen(false)} onDone={() => { setPinOpen(false); setTab('reading') }} />}
       {showCloud && <CloudPanel onClose={() => setShowCloud(false)} />}
       {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} groups={GROUPS} onReview={activeTab === 'want' && hc.signedIn && !priv.unlocked ? () => { setShowView(false); setReviewing(true) } : undefined} groupSorts={GROUP_SORTS} woods={WOODS} formats={FILTERS} onClose={() => setShowView(false)} />}
-      {hcOpen && <HardcoverBook book={hcOpen} onClose={() => setHcOpen(null)} onAddFile={() => {
+      {hcOpen && <HardcoverBook book={hcOpen} onClose={() => setHcOpen(null)}
+        mine={(books ?? []).filter(b => b.read && !b.private).sort((a, b) => a.title.localeCompare(b.title, 'de'))}
+        onMerge={async id => { await mergeWith(id, Number(String(hcOpen.id).split(':')[1])); setHcOpen(null); await refresh() }}
+        onAddFile={() => {
         const b = hcOpen
         setHcOpen(null)
         listOnlyRef.current = false
@@ -1036,11 +1041,12 @@ export default function Library() {
       }} />}
       {reviewing && <SeriesReview books={visible.filter(b => !b.fromHardcover)} onSaved={refresh} onClose={() => setReviewing(false)} onEdit={b => { setReviewing(false); setEditing(b) }} />}
       {readBook && (
-        <ReadSheet book={readBook} loaded={[readBook, readBook.partner].some(x => x && !isMissingFile(x))}
+        <ReadSheet book={readBook.readDate ? readBook : { ...readBook, readDate: hcReadDate(readBook) }} loaded={[readBook, readBook.partner].some(x => x && !isMissingFile(x))}
           freeSize={[readBook, readBook.partner].filter(x => x && hasLocalFile(x)).reduce((n, x) => n + (x.size || 0), 0)}
           onClose={() => setReadBook(null)}
           onOpen={() => { setReadBook(null); openFile(readBook) }}
           onUnload={async () => { if (await unloadBooks([readBook])) setReadBook(null) }}
+          onSplit={readBook.hardcover?.same?.length ? async () => { await splitFrom(readBook.id); setReadBook(null); await refresh() } : undefined}
           onEdit={() => { setReadBook(null); setEditing(readBook) }} />
       )}
       {editing && (

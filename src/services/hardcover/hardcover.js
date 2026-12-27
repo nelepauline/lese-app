@@ -173,13 +173,27 @@ export async function linkBook(bookId, hit) {
   const link = hit
     ? { bookId: hit.id, title: hit.title, authors: hit.authors, image: hit.image, pages: hit.pages, audioSeconds: hit.audioSeconds, linkedAt: Date.now() }
     : { skipped: true, linkedAt: Date.now() }
-  await updateBook(bookId, { hardcover: link })
+  const same = (await getBook(bookId))?.hardcover?.same   // von Hand zusammengeführt: bleibt
+  await updateBook(bookId, { hardcover: { ...link, ...(same && { same }) } })
   scheduleDeviceSync()
   if (hit) { backfillJournal(bookId).catch(fail); pushProgressSoon(bookId, 2000) }
   return link
 }
 // Lösen: als "entfernt" merken (damit es auch auf anderen Geräten gelöst wird)
 export const unlinkBook = bookId => updateBook(bookId, { hardcover: { removed: true, linkedAt: Date.now() } }).then(scheduleDeviceSync)
+
+// „Gelesen“: Eintrag von Hardcover und Buch der App von Hand zusammenführen.
+// Merkt sich nur, dass es dasselbe Buch ist, und sendet nichts an Hardcover.
+export async function mergeWith(bookId, hcId) {
+  const { hardcover: old } = await getBook(bookId)
+  await updateBook(bookId, { hardcover: { ...old, same: [...new Set([...(old?.same ?? []), hcId])], linkedAt: Date.now() } })
+  scheduleDeviceSync()
+}
+export async function splitFrom(bookId) {
+  const { same: _s, ...old } = (await getBook(bookId)).hardcover ?? {}
+  await updateBook(bookId, { hardcover: { ...old, linkedAt: Date.now() } })
+  scheduleDeviceSync()
+}
 
 // Geräte-Abgleich anstoßen (ohne harte Abhängigkeit, um Zyklen klein zu halten)
 let deviceSync = () => {}

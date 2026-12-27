@@ -9,12 +9,54 @@
 export const plain = s => (s ?? '').toLocaleLowerCase('de').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 const words = s => plain(s).split(' ').filter(w => w.length > 2)
 
+// Dateien heißen oft länger als bei Hardcover: „The Way of Kings: Book One of the Stormlight
+// Archive“, „Stormlight Archive 01 - The Way of Kings“. Verglichen wird deshalb auch ohne
+// Reihenname und Bandangabe. Andere Bandnummer, halbe Bände, Comics und Sammelbände
+// sind nie dasselbe Buch.
+const NUMBERS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eins: 1, zwei: 2, drei: 3, vier: 4, funf: 5 }
+const FILLER = new Set('the a an of der die das des dem von book band buch volume vol novel roman series reihe serie saga'.split(' '))
+const OTHER_EDITION = /\b(part|teil|graphic|comic|manga|box|boxset|collection|sammelband|omnibus|bundle|sampler|companion|trilogy|trilogie|leseprobe)\b/
+const VOLUME = /\b(?:book|band|buch|volume|vol)\.? (\d+|[a-z]+)\b/
+const seriesPhrase = s => plain(s).replace(/^(the|die|der|das) /, '')
+const toNumber = w => /^\d+$/.test(w ?? '') ? Number(w) : NUMBERS[w] ?? null
+
+function titleCore(title, phrases) {
+  let t = ` ${plain(title)} `
+  for (const p of phrases) if (p) t = t.replaceAll(` ${p} `, ' ')
+  const named = toNumber(VOLUME.exec(t)?.[1])
+  const all = t.trim().split(' ').filter(Boolean)
+  const loose = all.map(toNumber).filter(n => n != null)
+  return { text: all.filter(w => !FILLER.has(w) && toNumber(w) == null).join(' '), number: named ?? loose[0] ?? null }
+}
+const mainTitle = t => plain((t ?? '').split(/[:(–_]| - /)[0])
+
+function similarTitle(a, b, aIndex, bIndex, phrases) {
+  if (OTHER_EDITION.test(plain(a)) !== OTHER_EDITION.test(plain(b))) return false
+  const x = titleCore(a, phrases), y = titleCore(b, phrases)
+  const index = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : null }
+  const nx = x.number ?? index(aIndex), ny = y.number ?? index(bIndex)
+  if (nx != null && ny != null && nx !== ny) return false
+  // „Titel 2“ und „Titel“: ohne weitere Angabe lieber getrennt lassen
+  if ((x.number ?? 1) !== (y.number ?? 1) && (nx == null || ny == null)) return false
+  if (x.text && x.text === y.text) return true
+  // „Titel“ und „Titel: Untertitel“ – aber nicht „Reihe“ und „Reihe: Titel“
+  const pa = plain(a), pb = plain(b), ma = mainTitle(a), mb = mainTitle(b)
+  const short = ma === pb ? pb : mb === pa ? pa : ''
+  return short.length > 3 && !phrases.includes(seriesPhrase(short))
+}
+
 export function sameBook(local, hc) {
-  if (local.hardcover?.bookId) return Number(local.hardcover.bookId) === hc.id
+  const link = local.hardcover
+  if (Number(link?.bookId) === hc.id || link?.same?.includes(hc.id)) return true
   const title = plain(local.title)
-  if (!title || !hc.titles.some(t => plain(t) === title)) return false
+  if (!title) return false
   const mine = words(local.author), theirs = new Set(words(hc.author))
-  return !mine.length || !theirs.size || mine.some(w => theirs.has(w))
+  const sameAuthor = mine.some(w => theirs.has(w))
+  // Gleicher Titel: auch dann dasselbe Buch, wenn Hardcover es zweimal führt
+  if (hc.titles.some(t => plain(t) === title)) return sameAuthor || (!link?.bookId && (!mine.length || !theirs.size))
+  if (link?.bookId || !sameAuthor) return false
+  const phrases = [...new Set([local.series, hc.series].map(seriesPhrase).filter(Boolean))]
+  return hc.titles.some(t => similarTitle(local.title, t, local.seriesIndex, hc.seriesIndex, phrases))
 }
 
 // "2026-03-14" → Zeitpunkt mittags (Ortszeit), damit der Tag überall stimmt

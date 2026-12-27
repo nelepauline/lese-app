@@ -9,7 +9,7 @@ import { useCategories, listHighlights, removeHighlight } from '../services/high
 import { useSyncState } from '../services/sync/sync.js'
 import { fileSize } from '../lib/format.js'
 
-export default function ReadSheet({ book, loaded, freeSize, onOpen, onUnload, onEdit, onAddFile, onClose }) {
+export default function ReadSheet({ book, loaded, freeSize, onOpen, onUnload, onEdit, onAddFile, mine, onMerge, onSplit, onClose }) {
   const categories = useCategories()
   const { dataVersion } = useSyncState()
   const [highlights, setHighlights] = useState(null)
@@ -48,11 +48,21 @@ export default function ReadSheet({ book, loaded, freeSize, onOpen, onUnload, on
           </div>
         </div>
         {book.fromHardcover && onAddFile && <div className="read-actions"><button className="btn btn-primary" onClick={onAddFile}>EPUB hinzufügen</button></div>}
+        {book.fromHardcover && onMerge && mine?.length > 0 && (
+          <label className="read-merge">
+            <span className="muted small">Steht das Buch doppelt da? Wähle hier die Datei dazu:</span>
+            <select className="input" value="" onChange={e => onMerge(e.target.value)}>
+              <option value="">Mit Buch zusammenführen …</option>
+              {mine.map(b => <option key={b.id} value={b.id}>{[b.title, b.author].filter(Boolean).join(' · ')}</option>)}
+            </select>
+          </label>
+        )}
         {(onOpen || onEdit) && (
           <div className="read-actions">
             {onOpen && <button className="btn" onClick={onOpen}>{loaded ? 'Buch öffnen' : 'Datei wieder laden'}</button>}
             {freeSize > 0 && <button className="btn" onClick={onUnload}>Speicher freigeben ({fileSize(freeSize)})</button>}
             {onEdit && <button className="btn" onClick={onEdit}>Bearbeiten</button>}
+            {onSplit && <button className="btn" onClick={onSplit}>Wieder trennen</button>}
           </div>
         )}
         {highlights && (sorted.length

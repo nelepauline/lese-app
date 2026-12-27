@@ -3,6 +3,11 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.18', date: '2026-12-27', items: [
+      'Gelesen: Bücher von Hardcover und deine eigenen Dateien stehen nicht mehr doppelt da. Falls doch, führst du sie mit „Mit Buch zusammenführen“ selbst zusammen.',
+    ],
+  },
+  {
     version: '1.17', date: '2026-12-27', items: [
       'Reihen: Kurze Reihen zeigen nur noch die Cover. Fehlen dir sehr viele Bände, steht dort stattdessen ein kurzer Text.',
     ],

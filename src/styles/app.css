@@ -1583,3 +1583,5 @@ input.img-viewer-name { width: 0; }
 .chapter-step:disabled { opacity: .2; }
 .chrome-hidden .chapter-step { opacity: .4; }
 .chrome-hidden .chapter-step:disabled { opacity: .12; }
+
+.read-merge { display: flex; flex-direction: column; gap: 6px; padding: 0 16px 12px; }
