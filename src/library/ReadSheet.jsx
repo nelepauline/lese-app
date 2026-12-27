@@ -9,7 +9,7 @@ import { useCategories, listHighlights, removeHighlight } from '../services/high
 import { useSyncState } from '../services/sync/sync.js'
 import { fileSize } from '../lib/format.js'
 
-export default function ReadSheet({ book, loaded, freeSize, onOpen, onUnload, onEdit, onClose }) {
+export default function ReadSheet({ book, loaded, freeSize, onOpen, onUnload, onEdit, onAddFile, onClose }) {
   const categories = useCategories()
   const { dataVersion } = useSyncState()
   const [highlights, setHighlights] = useState(null)
@@ -24,7 +24,7 @@ export default function ReadSheet({ book, loaded, freeSize, onOpen, onUnload, on
   }, [book, dataVersion])
   const sorted = useMemo(() => [...(highlights ?? [])].sort((a, b) => (a.fraction ?? 0) - (b.fraction ?? 0)), [highlights])
 
-  const date = book.readDate ?? book.partner?.readDate
+  const date = book.readDate || book.partner?.readDate || null
   const notes = sorted.filter(h => h.note).length
   const count = [`${sorted.length} ${sorted.length === 1 ? 'Markierung' : 'Markierungen'}`, notes && `${notes} ${notes === 1 ? 'Notiz' : 'Notizen'}`].filter(Boolean).join(' · ')
 
@@ -47,6 +47,7 @@ export default function ReadSheet({ book, loaded, freeSize, onOpen, onUnload, on
             {highlights && !book.fromHardcover && <span className="muted small">{count}</span>}
           </div>
         </div>
+        {book.fromHardcover && onAddFile && <div className="read-actions"><button className="btn btn-primary" onClick={onAddFile}>EPUB hinzufügen</button></div>}
         {(onOpen || onEdit) && (
           <div className="read-actions">
             {onOpen && <button className="btn" onClick={onOpen}>{loaded ? 'Buch öffnen' : 'Datei wieder laden'}</button>}
@@ -55,9 +56,9 @@ export default function ReadSheet({ book, loaded, freeSize, onOpen, onUnload, on
           </div>
         )}
         {highlights && (sorted.length
-          ? <Notebook bookId={book.id} tabs={['images']} highlights={sorted} categories={categories} onOpenHighlight={setEditing}
+          ? <Notebook bookId={book.id} highlights={sorted} categories={categories} onOpenHighlight={setEditing}
               onChanged={n => setHighlights(list => list.map(x => x.id === n.id ? n : x))} />
-          : <p className="muted pad">{book.fromHardcover ? 'Dieses Buch kommt aus deiner Hardcover-Bibliothek und liegt nicht in der App.' : 'In diesem Buch hast du nichts markiert.'}</p>)}
+          : <p className="muted pad">{book.fromHardcover ? 'Dieses Buch kommt aus deiner Hardcover-Bibliothek und liegt nicht in der App. Mit der EPUB-Datei kannst du darin markieren und das Wissen in späteren Bänden nutzen.' : 'In diesem Buch hast du nichts markiert.'}</p>)}
       </Sheet>
       {editing && (
         <HighlightSheet key={editing.id} highlight={editing} categories={categories}

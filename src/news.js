@@ -3,6 +3,13 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.16', date: '2026-12-27', items: [
+      'Bücher zum Mitlesen: Nach einer Pause geht es direkt am Sperrbildschirm oder im Auto weiter, bis zu 30 Minuten lang. Dazu gibt es den Auto-Modus.',
+      'Füge schon gelesene Bände einer Reihe hinzu und nutze ihr Wissen im nächsten Band (Wissensbuch → „Frühere Bände“). Der Bücherschrank 2026 zählt nur noch Hardcover.',
+      'Beim Lesen: kleine Pfeile unten für das vorige und nächste Kapitel. Zeichnen geht nur noch mit dem Apple Pencil, die Leiste steht am Rand.',
+    ],
+  },
+  {
     version: '1.15', date: '2026-12-27', items: [
       'Aus dem Notizbuch wird dein Wissensbuch: Karten mit Bild, eigenen Notizen, Gruppen und Verbindungen. Auch Lore-Begriffe sind jetzt überall im Text farbig.',
       'Lesen auf der ganzen Seite, unten ein Balken fürs Kapitel. Bilder und Karten zoomen flüssig, Werkzeuge kommen erst mit „Bearbeiten“.',

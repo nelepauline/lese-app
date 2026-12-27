@@ -5,6 +5,7 @@ import { getBook, getFile, getCover, updateBook } from '../db/db.js'
 import { saveProgress, getProgress } from '../services/progress.js'
 import { getSettings, updateSettings } from '../settings/settings.js'
 import * as session from './mediaSession.js'
+import { HOLD_MS, silence } from './mediaSession.js'
 import { startTracking } from '../services/stats.js'
 import { pushNow } from '../services/hardcover/hardcover.js'
 
@@ -15,27 +16,6 @@ export const useAudio = () => useContext(AudioCtx)
 export const useAudioTime = () => useContext(TimeCtx)
 
 export const SKIP_SECONDS = 30
-
-// ---- Pause im Hintergrund „wach halten“ ----
-// iPhone/iPad legen eine Web-App kurz nach dem Pausieren schlafen. Dann kommt
-// „Weiter“ von AirPods oder Sperrbildschirm erst an, wenn man die App wieder
-// öffnet. Darum: Wird bei ausgeschaltetem Bildschirm pausiert, läuft statt des
-// Hörbuchs eine Weile lautlose Stille weiter – so bleibt die App wach und
-// „Weiter“ funktioniert sofort. Nach HOLD_MS wird wirklich angehalten.
-const HOLD_MS = 15 * 60_000
-let silenceUrl = null
-function silence() {
-  if (silenceUrl) return silenceUrl
-  // 1 Sekunde Stille als WAV (8 kHz, 16 Bit, mono)
-  const rate = 8000, n = rate, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf)
-  const str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)))
-  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ')
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true)
-  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true)
-  str(36, 'data'); v.setUint32(40, n * 2, true)
-  silenceUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }))
-  return silenceUrl
-}
 
 export function chapterIndexAt(chapters, t) {
   let idx = 0
@@ -301,7 +281,8 @@ export function AudioProvider({ children }) {
     document.addEventListener('visibilitychange', onHide)
     addEventListener('pagehide', persist)
 
-    session.setHandlers({
+    // (beim Abspielen erneut: Vorlesen oder Schließen räumt die Knöpfe weg)
+    const register = () => session.setHandlers({
       play: () => play(),
       // AirPods schicken bei laufender Stille „Pause“ → das heißt hier: weiterspielen
       pause: () => {
@@ -314,10 +295,13 @@ export function AudioProvider({ children }) {
       seekforward: d => seekBy(d?.seekOffset || SKIP_SECONDS),
       seekto: d => { if (d?.seekTime != null) seekTo(d.seekTime) },
     })
+    register()
+    a.addEventListener('play', register)
 
     return () => {
       a.removeEventListener('timeupdate', onTime)
       a.removeEventListener('play', onPlay)
+      a.removeEventListener('play', register)
       a.removeEventListener('pause', onPause)
       a.removeEventListener('ended', onEnded)
       a.removeEventListener('seeked', onSeeked)

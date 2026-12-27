@@ -1,5 +1,6 @@
 // Lokaler Speicher (IndexedDB) – hier liegen Bücher, Cover, Fortschritt und Lesezeichen.
 // Alles bleibt auf dem Gerät und funktioniert offline.
+import { compare } from '../vendor/foliate-js/epubcfi.js'
 import { openDB } from 'idb'
 
 const DB_NAME = 'lese-app'
@@ -211,7 +212,23 @@ export async function deleteHighlight(id) {
 // ---- Eigene Bilder ----
 export async function listImages(bookId) {
   const list = await (await db()).getAllFromIndex('images', 'bookId', bookId)
-  return list.sort((a, b) => a.createdAt - b.createdAt)
+  return list.sort(byPlace)
+}
+// Reihenfolge im Buch: Stelle, von der das Bild stammt, sonst das zugeordnete Kapitel.
+// Bilder ohne Stelle kommen am Ende, in der Reihenfolge des Hinzufügens
+const fileOf = img => {
+  const m = /^epubcfi\(\/\d+\/(\d+)/.exec(img.from?.cfi ?? '')
+  return m ? m[1] / 2 - 1 : img.scene?.index ?? Infinity
+}
+function byPlace(a, b) {
+  const x = fileOf(a), y = fileOf(b)
+  if (x !== y) return x < y ? -1 : 1
+  if (a.from?.cfi && b.from?.cfi) try { const c = compare(a.from.cfi, b.from.cfi); if (c) return c } catch { /* egal */ }
+  else if (x !== Infinity && !!a.from?.cfi !== !!b.from?.cfi) {   // Kapitelbild: an den Anfang bzw. „nach dem Kapitel“ ans Ende
+    const s = a.from?.cfi ? b : a, dir = s.scene?.after ? 1 : -1
+    return s === a ? dir : -dir
+  }
+  return a.createdAt - b.createdAt
 }
 export async function putImage(img) {
   return (await db()).put('images', img)

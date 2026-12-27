@@ -4,9 +4,9 @@ import Cover from '../components/Cover.jsx'
 import ReadSheet from './ReadSheet.jsx'
 import { percent } from '../lib/format.js'
 
-export default function HardcoverBook({ book, onClose }) {
+export default function HardcoverBook({ book, onAddFile, onClose }) {
   // In der App vorhanden, dort aber noch nicht als gelesen markiert → eigene Markierungen zeigen
-  if (book.read) return <ReadSheet book={book.localId ? { ...book, id: book.localId, fromHardcover: false } : book} onClose={onClose} />
+  if (book.read) return <ReadSheet book={book.localId ? { ...book, id: book.localId, fromHardcover: false } : book} onAddFile={onAddFile} onClose={onClose} />
   return (
     <Sheet title="Lese ich" onClose={onClose}>
       <div className="read-head">

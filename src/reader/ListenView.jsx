@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 import Icon from '../components/Icon.jsx'
 import Cover from '../components/Cover.jsx'
+import { CarView } from '../player/CarMode.jsx'
 import { RateSheet, SleepSheet, sleepLabelOf } from './ReadaloudBar.jsx'
 
 const clock = s => {
@@ -14,10 +15,11 @@ const clock = s => {
 }
 
 export default function ListenView({ loading, book, ra, playing, rate, sleep, chapter, sentence, fraction,
-  onToggle, onRate, onSleep, onChapters, onPrevChapter, onNextChapter, onText, onBack }) {
+  onToggle, onRate, onSleep, onChapters, onPrevChapter, onNextChapter, onMark, onText, onBack }) {
   const [panel, setPanel] = useState(null)        // 'rate' | 'sleep'
   const [time, setTime] = useState({ pos: 0, dur: 0 })
   const [scrub, setScrub] = useState(null)
+  const [car, setCar] = useState(false)           // Autofahr-Modus
 
   // Zeit im Kapitel 2× pro Sekunde neu anzeigen (nur solange die Ansicht offen ist)
   useEffect(() => {
@@ -35,6 +37,7 @@ export default function ListenView({ loading, book, ra, playing, rate, sleep, ch
       <header className="player-top">
         <button className="icon-btn" onClick={onBack} aria-label="Zur Bibliothek"><Icon name="back" /></button>
         <span className="player-top-title">Hören</span>
+        <button className="icon-btn" onClick={() => setCar(true)} aria-label="Autofahr-Modus" title="Autofahr-Modus"><Icon name="car" /></button>
         <button className="btn listen-text-btn" onClick={onText} title="Im Text mitlesen">
           <Icon name="book" size={16} /> Mitlesen
         </button>
@@ -83,6 +86,8 @@ export default function ListenView({ loading, book, ra, playing, rate, sleep, ch
         </div>
       </div>
 
+      {car && <CarView title={chapter || book?.title} remaining={(time.dur - time.pos) / (rate || 1)} position={time.pos} playing={playing}
+        onToggle={onToggle} onSkip={d => ra?.seekBy(d)} onPrev={onPrevChapter} onNext={onNextChapter} onMark={onMark} onClose={() => setCar(false)} />}
       {panel === 'rate' && <RateSheet rate={rate} onRate={onRate} onClose={() => setPanel(null)} />}
       {panel === 'sleep' && <SleepSheet sleep={sleep} onSleep={onSleep} onClose={() => setPanel(null)} />}
     </div>

@@ -56,6 +56,7 @@ export default function EntitySheet({ entity, bookId, index, limit, earlier = NO
   const own = entity.highlights.filter(h => h.bookId === bookId)
   const markNotes = entity.highlights.filter(h => h.note || h.reaction)
   const count = chapters?.reduce((n, c) => n + c.items.length, 0) ?? 0
+  const before = older.reduce((n, o) => n + (o.chapters?.reduce((k, c) => k + c.items.length, 0) ?? 0), 0)
   const linked = new Set(entity.highlights.flatMap(h => (h.relations ?? []).map(r => `${r.to.catId}:${r.to.key}`)))
   const often = near.map(n => ({ ...n, e: entities.find(e => e.id === n.id) })).filter(n => n.e && !linked.has(n.id)).slice(0, 8)
   const freeGroups = groupsOf(entities.filter(e => e.catId === entity.catId)).filter(g => !entity.groups.includes(g))
@@ -146,7 +147,7 @@ export default function EntitySheet({ entity, bookId, index, limit, earlier = NO
 
         {index && (
           <details className="entity-more-info">
-            <summary>Erwähnungen {chapters && <span className="muted">{count} bis zu deiner Stelle</span>}</summary>
+            <summary>Erwähnungen {chapters && <span className="muted">{count} bis zu deiner Stelle{before ? `, ${before} in früheren Bänden` : ''}</span>}</summary>
             {!chapters ? <p className="muted small">Suche im Text …</p>
               : <Chapters chapters={chapters} color={color} openLast onPick={async it => onGoTo(await index.cfiOf(null, it))} />}
             {chapters && !count && <p className="muted small">Bis hierhin noch nicht vorgekommen.</p>}

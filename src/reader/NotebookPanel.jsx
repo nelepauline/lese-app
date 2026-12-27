@@ -4,7 +4,6 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Sheet from '../components/Sheet.jsx'
 import Icon from '../components/Icon.jsx'
-import { BookmarkList } from './BookmarksPanel.jsx'
 import CategoryEditor from './CategoryEditor.jsx'
 import EntitySheet from './EntitySheet.jsx'
 import { Avatar, BookContext, SavedImageViewer, ImageStrip, linkTargets, useBlobUrls, usePortraits } from './ImageLinks.jsx'
@@ -29,12 +28,12 @@ export default function NotebookPanel({ onClose, ...rest }) {
 }
 
 // Wissensbuch: je Kategorie mit „Überall im Text markieren“ eine Seite mit Karten,
-// dazu Zitate & Notizen, Kapitel, Bilder und Lesezeichen.
+// dazu Zitate & Notizen, Kapitel und Bilder.
 // Im Reader kommen entities/images/onEntity von außen (mit früheren Bänden, ohne Spoiler),
 // sonst (Hörbuch, „Gelesen“) werden sie hier aus den Markierungen gebaut.
 export function Notebook({
-  bookId, tab: start, tabs = ['bookmarks', 'images'], highlights, categories, bookmarks = [], entities: given, images: givenImages,
-  onSelect, onOpenHighlight, onDeleteBookmark, onEntity, onImages, onChanged, onEditCategories, chapter,
+  bookId, tab: start, highlights, categories, entities: given, images: givenImages,
+  onSelect, onOpenHighlight, onEntity, onImages, onChanged, onEditCategories, chapter, series,
 }) {
   const [loaded, setLoaded] = useState([])
   const bookIds = [...new Set([bookId, ...highlights.map(h => h.bookId)])].sort().join('|')
@@ -47,7 +46,7 @@ export function Notebook({
 
   const terms = categories.filter(c => c.group)
   const list = [...terms.map(c => [`cat:${c.id}`, c.name, colorOf(c.color).chip]), ['notes', 'Zitate & Notizen'],
-    ...(chapter ? [['chapter', 'Kapitel']] : []), ...(tabs.includes('images') ? [['images', 'Bilder']] : []), ...(tabs.includes('bookmarks') ? [['bookmarks', 'Lesezeichen']] : [])]
+    ...(chapter ? [['chapter', 'Kapitel']] : []), ...(series ? [['series', 'Frühere Bände']] : []), ['images', 'Bilder']]
   const [tab, setTab] = useState(() => list.some(([k]) => k === start) ? start
     : (list.find(([k]) => entities.some(e => `cat:${e.catId}` === k)) ?? (highlights.length ? list.find(([k]) => k === 'notes') : list[0]))[0])
   const cat = terms.find(c => `cat:${c.id}` === tab)
@@ -68,7 +67,7 @@ export function Notebook({
         onEntity={openEntity} onSelect={onSelect} onOpen={onOpenHighlight} onChanged={onChanged} />}
       {tab === 'notes' && <HighlightOverview highlights={highlights} categories={categories} images={images} targets={targets} onSelect={onSelect} onOpen={onOpenHighlight} onImages={changedImages} />}
       {tab === 'chapter' && chapter}
-      {tab === 'bookmarks' && <BookmarkList bookmarks={bookmarks} onSelect={onSelect} onDelete={onDeleteBookmark} />}
+      {tab === 'series' && series}
       {tab === 'images' && <ImageGallery bookId={bookId} targets={targets} onGoTo={onSelect} onImages={changedImages} />}
       {onEditCategories && (cat || tab === 'notes') && <div className="pad"><button className="btn small" onClick={onEditCategories}>Kategorien bearbeiten</button></div>}
       {local && createPortal(
@@ -184,8 +183,8 @@ function HighlightOverview({ highlights: all, categories, images, targets, onSel
   const pics = { of: (catId, key) => images.filter(i => !book?.locked(i) && isLinked(i, catId, key)), targets, changed: onImages }
   const [catFilter, setCatFilter] = useState('all')
   const [reaction, setReaction] = useState('')
-  // Namen und Begriffe stehen auf ihren Karten – hier nur, wenn etwas dazu notiert ist
-  const highlights = all.filter(h => h.note || h.reaction || !isTerm(h, categories.find(c => c.id === h.catId)))
+  // Personen, Orte und Lore haben eigene Reiter – hier nur einfache Markierungen und Zitate
+  const highlights = all.filter(h => !categories.find(c => c.id === h.catId)?.group)
   const filtered = highlights.filter(h => (catFilter === 'all' || h.catId === catFilter) && (!reaction || h.reaction === reaction))
   // Kategorien in ihrer Reihenfolge; Markierungen ohne (gelöschte) Kategorie am Ende
   const known = new Set(categories.map(c => c.id))

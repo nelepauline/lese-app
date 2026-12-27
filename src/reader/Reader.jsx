@@ -1,7 +1,7 @@
 // EPUB-Reader: zeigt das Buch mit foliate-js an und steuert Blättern,
 // Fortschritt, Inhaltsverzeichnis, Lesezeichen, Suche und Einstellungen.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { getBook, getFile, updateBook, listBookmarks, addBookmark, deleteBookmark, newId } from '../db/db.js'
+import { getBook, getCover, getFile, updateBook, listBookmarks, addBookmark, deleteBookmark, newId } from '../db/db.js'
 import { saveProgress, getProgress } from '../services/progress.js'
 import { updateSettings, useSettings, useSystemDark, activeScheme, pageTheme, schemeVars, schemeFromPage, MARGINS } from '../settings/settings.js'
 import { navigate } from '../lib/router.js'
@@ -24,8 +24,10 @@ import MapViewer from './MapViewer.jsx'
 import InkLayer from './InkLayer.jsx'
 import { linkTargets, SavedImageViewer, BookContext, sceneReached, useBlobUrls } from './ImageLinks.jsx'
 import { ChapterTab, RecapSheet } from './ChapterCast.jsx'
+import { canRead } from '../services/readImport.js'
+import SeriesTab from './SeriesTab.jsx'
 import { addGroup, groupsOf, leaveGroup } from './knowledge.js'
-import { isTerm, buildEntities, buildMatcher, namesInDoc, textIndex, earlierNotes, entityId, blocksOf, pointIn } from './mentions.js'
+import { isTerm, buildEntities, buildMatcher, namesInDoc, textIndex, earlierNotes, openEarlier, entityId, blocksOf, pointIn } from './mentions.js'
 import { listImages, addImage, updateImage } from '../services/bookImages.js'
 import { listInks, saveInk, removeInk, drawInk, fontSizeAt } from '../services/inks.js'
 import ReadaloudBar from './ReadaloudBar.jsx'
@@ -68,7 +70,6 @@ export default function Reader({ id }) {
   const [bookmarks, setBookmarks] = useState([])
   const bookmarksRef = useRef([])
   bookmarksRef.current = bookmarks
-  const [cfiLib, setCfiLib] = useState(null)
   const searchState = useRef({ query: '', results: [] })
   const [offer, setOffer] = useState(null)   // anderes Gerät war woanders
   const foreignCfis = useRef(new Set())      // Positionen aus einer anderen Datei
@@ -164,7 +165,6 @@ export default function Reader({ id }) {
         import('../vendor/foliate-js/epubcfi.js'),
       ])
       if (!alive) return
-      setCfiLib(CFI)
 
       view = document.createElement('foliate-view')
       viewRef.current = view
@@ -546,13 +546,29 @@ export default function Reader({ id }) {
   }, [onKey])
 
   // ---- Lesezeichen ----
-  const current = cfiLib && loc && bookmarks.find(b => b.kind !== 'line' &&
-    cfiLib.compare(b.cfi, loc.startCfi) >= 0 && cfiLib.compare(b.cfi, loc.endCfi) <= 0)
+  // Liegt ein Lesezeichen auf der sichtbaren Seite? (über den Text statt über die
+  // Adresse: am Kapitelanfang beginnt die Seite mal bei der Überschrift, mal davor)
+  const current = useMemo(() => {
+    const view = viewRef.current, page = view?.lastLocation?.range
+    if (!loc || !page) return null
+    return bookmarks.find(b => {
+      if (b.kind === 'spicy') return false
+      try {
+        const nav = view.resolveNavigation(b.cfi)
+        if (nav?.index !== loc.section) return false
+        const a = nav.anchor(page.startContainer.ownerDocument)
+        const at = a.startContainer ? a : rangeOf(a)
+        const where = page.comparePoint(at.startContainer, at.startOffset)
+        if (where < 0) return blankBetween(at, page)
+        return where === 0 && (page.compareBoundaryPoints(0, at) === 0 || !blankBetween(at, page, true))
+      } catch { return false }
+    }) ?? null
+  }, [bookmarks, loc])
 
   async function toggleBookmark() {
     if (!loc) return
-    if (current) { await deleteBookmark(current.id); noteBookmarkDeleted(current.id) }
-    else await addBookmark({
+    if (current) return removeBookmark(current)
+    await addBookmark({
       id: newId(), bookId: id, cfi: loc.startCfi, label: loc.chapter,
       excerpt: loc.excerpt, fraction: loc.fraction, createdAt: Date.now(),
     })
@@ -564,6 +580,7 @@ export default function Reader({ id }) {
     noteBookmarkDeleted(bm.id)
     if (bm.kind === 'line' || bm.kind === 'spicy') viewRef.current?.deleteAnnotation({ value: bm.cfi })
     setBookmarks(await listBookmarks(id))
+    scheduleSync(2000)
   }
 
   // Lesezeichen-Linie über der markierten Zeile (es gibt immer nur eine pro Buch –
@@ -687,7 +704,19 @@ export default function Reader({ id }) {
     const found = await indexRef.current.find(entity, limit, () => run === markRun.current).catch(() => null)
     if (!found || run !== markRun.current) return
     const n = found.reduce((k, c) => k + c.items.length, 0)
-    setMarkInfo({ id: eid, text: n ? `${entity.label} kam schon ${n}× vor, zuerst: ${found[0].label}`
+    // hier neu und noch nie markiert: im Text der früheren Bände nachsehen (letzter zuerst)
+    let before = null
+    if (!n && !old) for (const b of [...earlier.books].reverse()) {
+      if (!canRead(b)) continue
+      try {
+        earlier.index[b.id] ??= await openEarlier(b)
+        const hits = await earlier.index[b.id]?.find(entity, null, () => run === markRun.current)
+        if (hits?.length) { before = { b, n: hits.reduce((k, c) => k + c.items.length, 0) }; break }
+      } catch (err) { console.warn(err) }
+      if (run !== markRun.current) return
+    }
+    if (run !== markRun.current) return
+    setMarkInfo({ id: eid, text: before ? `${entity.label} kam schon ${before.n}× in „${before.b.title}“ vor` : n ? `${entity.label} kam schon ${n}× vor, zuerst: ${found[0].label}`
       : old ? `${entity.label} kennst du aus „${old.fromBook.title}“`
       : `${entity.label} ist neu – kommt hier zum ersten Mal vor` })
   }
@@ -728,7 +757,7 @@ export default function Reader({ id }) {
   entitiesRef.current = entities
   // Szenen-Bilder (z. B. Fanart zu Kapitel 34) bleiben verdeckt, bis man so weit ist
   const place = loc && { index: placeRef.current?.index ?? 0, fraction: loc.fraction }
-  const locked = img => !img.fromBook && !img.sceneSeen && !sceneReached(img, place)
+  const locked = img => !meta?.read && !img.fromBook && !img.sceneSeen && !sceneReached(img, place)
   const lockKey = images.map(i => locked(i) ? 1 : 0).join('')
   const allImages = useMemo(() => [...images.filter(i => !locked(i)), ...earlier.images], [images, earlier, lockKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const [sceneLater, setSceneLater] = useState([])   // „Später“ getippt
@@ -762,6 +791,21 @@ export default function Reader({ id }) {
     return [fr[from] ?? 0, Math.min(1, fr[to] ?? 1)]
   }, [chapterList, loc?.section])
   const inChapter = loc ? Math.min(1, Math.max(0, (loc.fraction - chapterSpan[0]) / Math.max(1e-6, chapterSpan[1] - chapterSpan[0]))) : 0
+  // Pfeile unten: Kapitelanfang bzw. voriges / nächstes Kapitel
+  const chapterTarget = dir => {
+    const starts = [...new Set(chapterList.map(c => c.index))].filter(x => x != null).sort((a, b) => a - b)
+    const i = loc?.section
+    if (i == null) return null
+    if (dir > 0) return starts.find(x => x > i) ?? null
+    const before = starts.filter(x => x <= i), page = viewRef.current?.lastLocation?.range
+    const atStart = i === (before.at(-1) ?? 0) && (!page || atSectionStart(page))
+    return (atStart ? before.at(-2) : before.at(-1)) ?? (i > 0 || !atStart ? 0 : null)
+  }
+  function turnChapter(dir) {
+    if (raRef.current?.playing) return dir > 0 ? raNextChapter() : raPrevChapter()   // Ton läuft → er springt mit
+    const k = chapterTarget(dir)
+    if (k != null) goTo(k)
+  }
   const maps = useMemo(() => allImages.filter(i => i.kind === 'map'), [allImages])
   const targets = useMemo(() => linkTargets(highlights, categories), [highlights, categories])
   const reloadImages = () => listImages(id).then(setImages)
@@ -801,7 +845,8 @@ export default function Reader({ id }) {
     const p = pointIn(blocksOf(root), ...(atStart ? [range.startContainer, range.startOffset] : [range.endContainer, range.endOffset]))
     return { index, ...p }
   }
-  const readLimit = () => limitOf(placeRef.current) ?? { index: 0, block: 0, offset: 0 }
+  // schon gelesenes Buch: alles zeigen
+  const readLimit = () => meta?.read ? { index: 1e9, block: 0, offset: 0 } : limitOf(placeRef.current) ?? { index: 0, block: 0, offset: 0 }
   const openEntityRef = useRef(null)
   // back: aus dem Wissensbuch geöffnet → beim Schließen dorthin zurück
   openEntityRef.current = (eid, back) => {
@@ -813,6 +858,8 @@ export default function Reader({ id }) {
   const entityList = useMemo(() => [...entities.values()], [entities])
   // Wissen geändert: eigenes Buch direkt, Markierung aus einem früheren Band neu laden
   const knowledgeChanged = h => { if (h.bookId === id) replaceHighlight(h); else earlierNotes(meta).then(x => setEarlier(e => ({ ...x, index: e.index }))) }
+  // Reihe oder frühere Bände geändert → deren Wissen neu holen
+  const seriesChanged = async () => { const b = await getBook(id); setMeta(m => ({ ...m, series: b.series, seriesIndex: b.seriesIndex })); setEarlier({ ...await earlierNotes(b), index: {} }) }
   // Gruppen direkt beim Markieren
   const markEntity = reactFor && isTerm(reactFor, categories.find(c => c.id === reactFor.catId)) ? entities.get(entityId(reactFor.catId, reactFor.text)) : null
   const markGroups = markEntity && { all: groupsOf(entityList.filter(e => e.catId === markEntity.catId)), on: markEntity.groups,
@@ -1011,6 +1058,7 @@ export default function Reader({ id }) {
         if (reason === 'sleep' || reason === 'end') setRaSleep(null)
       },
       onLoading: setRaLoading,
+      onPosition: (t, playbackRate) => mediaSession.setTime(t.pos, t.dur, playbackRate),
       onError: err => { console.error(err); alert(`Vorlesen geht gerade nicht: ${err.message || err}`) },
     })
     ra.setRate(settingsRef.current.readaloudRate ?? 1)
@@ -1076,15 +1124,50 @@ export default function Reader({ id }) {
     const el = raElRef.current
     const resume = ra.current && el?.isConnected && onScreen(el)
     ra.play(resume ? undefined : startPoint())
-    mediaSession.setMetadata({ title: meta?.title ?? '', artist: meta?.author ?? '', album: loc?.chapter ?? '' })
+    raSession()
+  }
+  // Sperrbildschirm und Auto: Cover, Kapitel, Zeit und Knöpfe
+  const raCover = useRef(null)
+  const raChapter = useRef('')
+  raChapter.current = loc?.chapter ?? ''
+  async function raSession() {
+    const show = () => mediaSession.setMetadata({ title: raChapter.current || meta?.title || '', artist: meta?.title ?? '', album: meta?.author ?? '', ...raCover.current })
+    show()
+    const skip = d => raRef.current?.seekBy(d)
     mediaSession.setHandlers({
       play: () => raRef.current?.play(),
-      pause: () => raRef.current?.pause(),
-      previoustrack: () => raRef.current?.prev(),
-      nexttrack: () => raRef.current?.next(),
-      seekbackward: () => raRef.current?.seekBy(-30),
-      seekforward: () => raRef.current?.seekBy(30),
+      pause: () => raRef.current?.remotePause(),
+      stop: () => raRef.current?.pause(),
+      // ⏮ ⏭ am Lenkrad: 30 Sekunden statt nur einen Satz
+      previoustrack: () => skip(-30),
+      nexttrack: () => skip(30),
+      seekbackward: d => skip(-(d?.seekOffset || 30)),
+      seekforward: d => skip(d?.seekOffset || 30),
+      seekto: d => { if (d?.seekTime != null) raRef.current?.seekChapter(d.seekTime) },
     })
+    if (raCover.current) return
+    const cover = await getCover(id).catch(() => null)
+    raCover.current = cover ? { artworkUrl: await mediaSession.blobToDataUrl(cover), artworkType: cover.type } : {}
+    if (raRef.current && raModeRef.current) show()
+  }
+  useEffect(() => { if (raMode && meta && raCover.current) raSession() }, [loc?.chapter]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Auto-Modus: Stelle merken (markiert den Satz, der gerade läuft → „Zitate & Notizen“)
+  async function raMark() {
+    const el = raElRef.current, view = viewRef.current
+    const index = el && view?.renderer.getContents().find(c => c.doc === el.ownerDocument)?.index
+    if (index == null || !loc) return false
+    const range = el.ownerDocument.createRange()
+    range.selectNodeContents(el)
+    const plain = categories.filter(c => !c.group)
+    const h = await createHighlight({
+      bookId: id, cfi: view.getCFI(index, range), text: el.textContent.trim().replace(/\s+/g, ' ').slice(0, 2000), context: contextOf(range),
+      chapter: loc.chapter ?? '', fraction: loc.fraction ?? null, catId: (plain.find(c => c.id === 'other') ?? plain.at(-1))?.id,
+    })
+    const list = [...highlightsRef.current, h].sort((a, b) => (a.fraction ?? 0) - (b.fraction ?? 0))
+    highlightsRef.current = list
+    setHighlights(list)
+    view.addAnnotation(annotationFor(h))
+    return true
   }
   function raClose() {
     raRef.current?.pause()
@@ -1322,12 +1405,14 @@ export default function Reader({ id }) {
             onChange={e => viewRef.current?.goToFraction(chapterSpan[0] + parseFloat(e.target.value) * (chapterSpan[1] - chapterSpan[0]))} />
         ) : ready && <div className="chapter-line" aria-hidden="true"><span style={{ width: `${inChapter * 100}%` }} /></div>}
         <div className="reader-status">
+          {ready && <button className="chapter-step" onClick={() => turnChapter(-1)} disabled={chapterTarget(-1) == null} aria-label="Kapitelanfang oder voriges Kapitel"><Icon name="back" size={16} /></button>}
           <span className="reader-chapter">{loc?.chapter}</span>
-          <span>
+          <span className="reader-rest">
             {chrome && loc?.charsLeftSection > 800 && <>Kapitel {duration(loc.charsLeftSection / charsPerMinute(id) * 60)} · </>}
             {chrome && loc?.charsLeftBook > 800 && <>Buch {duration(loc.charsLeftBook / charsPerMinute(id) * 60)} · </>}
             {loc ? percent(loc.fraction) : ''}
           </span>
+          {ready && <button className="chapter-step next" onClick={() => turnChapter(1)} disabled={chapterTarget(1) == null} aria-label="Nächstes Kapitel"><Icon name="back" size={16} /></button>}
         </div>
       </footer>
 
@@ -1336,15 +1421,16 @@ export default function Reader({ id }) {
           chapter={loc?.chapter} sentence={raSentence} fraction={loc?.fraction}
           onToggle={raToggle} onRate={raRate} onSleep={raSetSleep}
           onChapters={() => setPanel('toc')} onPrevChapter={raPrevChapter} onNextChapter={raNextChapter}
-          onText={() => setRaMode('follow')} onBack={() => navigate('/')} />
+          onMark={raMark} onText={() => setRaMode('follow')} onBack={() => navigate('/')} />
       )}
       {panel === 'toc' && <TocPanel toc={toc} currentHref={loc?.tocHref} onSelect={raMode === 'listen' ? raPlayHref : goTo} onClose={closePanel} />}
       {panel === 'search' && <SearchPanel view={viewRef.current} state={searchState.current} onSelect={goTo} onClose={closePanel} />}
       {panel === 'notebook' && (
-        <NotebookPanel bookId={id} tab={notebookTab} highlights={highlights} categories={categories} bookmarks={bookmarks}
-          onSelect={goTo} onDeleteBookmark={removeBookmark} onClose={closePanel}
+        <NotebookPanel bookId={id} tab={notebookTab} highlights={highlights} categories={categories}
+          onSelect={goTo} onClose={closePanel}
           onOpenHighlight={h => { setPanel(null); setHlSheet({ h }) }} entities={entityList} images={allImages}
           onEntity={eid => openEntityRef.current(eid, true)} onImages={reloadImages} onChanged={knowledgeChanged}
+          series={meta && <SeriesTab book={meta} onBook={b => setMeta(m => ({ ...m, series: b.series, seriesIndex: b.seriesIndex }))} onChanged={seriesChanged} />}
           chapter={indexRef.current && <ChapterTab index={indexRef.current} entities={entityList} limit={readLimit()} here={viewRef.current?.renderer?.getContents?.()[0]?.index}
             images={allImages} targets={targets} onImages={reloadImages} onEntity={eid => openEntityRef.current(eid)} onRecap={openRecap} />} />
       )}
@@ -1382,6 +1468,18 @@ export default function Reader({ id }) {
 }
 
 // Beginnt ein Element (seine erste Zeile) gerade auf dem Bildschirm?
+const rangeOf = el => { const r = el.ownerDocument.createRange(); r.selectNode(el); return r }
+// Steht zwischen dem Anfang von a und dem Anfang (bzw. Ende) der Seite kein Text?
+function blankBetween(a, page, toEnd) {
+  const r = page.cloneRange()
+  r.setStart(a.startContainer, a.startOffset)
+  if (toEnd) r.setEnd(page.endContainer, page.endOffset); else r.setEnd(page.startContainer, page.startOffset)
+  return !r.toString().trim()
+}
+// Zeigt die Seite den Anfang ihrer Datei?
+function atSectionStart(page) {
+  try { const r = page.cloneRange(); r.selectNodeContents(page.startContainer.ownerDocument.body); return blankBetween(r, page) } catch { return false }
+}
 function startsOnScreen(el) {
   try {
     const frame = el.ownerDocument.defaultView.frameElement
@@ -1446,7 +1544,7 @@ function drawBookmarkLine(rects, { block, color, label }) {
     const frag = [...block.getClientRects()].find(f => r.left >= f.left - 1 && r.left <= f.right + 1)
     if (frag) { left = frag.left; right = frag.right }
   }
-  const y = r.top - 3
+  const y = Math.max(2, r.top - 3)   // ganz oben auf der Seite sonst abgeschnitten
   const line = document.createElementNS(ns, 'line')
   line.setAttribute('x1', left); line.setAttribute('x2', right)
   line.setAttribute('y1', y); line.setAttribute('y2', y)
@@ -1455,7 +1553,7 @@ function drawBookmarkLine(rects, { block, color, label }) {
   line.style.opacity = '.85'
   const ribbon = document.createElementNS(ns, 'path')
   const x = left - 12
-  ribbon.setAttribute('d', `M${x} ${y - 9} h8 v16 l-4 -3.5 l-4 3.5 z`)
+  ribbon.setAttribute('d', `M${x} ${Math.max(0, y - 9)} h8 v16 l-4 -3.5 l-4 3.5 z`)
   ribbon.style.fill = color ?? 'var(--bookmark-line, #d9534f)'
   g.append(line, ribbon)
   if (label) {

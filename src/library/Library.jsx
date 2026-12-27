@@ -25,6 +25,7 @@ import ViewPanel from './ViewPanel.jsx'
 import HardcoverBook from './HardcoverBook.jsx'
 import SeriesReview from './SeriesReview.jsx'
 import { useHardcover, readBooksCached, refreshReadBooks, readingNowCached, refreshReadingNow } from '../services/hardcover/hardcover.js'
+import { addReadBook } from '../services/readImport.js'
 import { hardcoverShelf, plain as plainTitle } from '../services/hardcover/readShelf.js'
 import { checkSeries, seriesInfo, useSeriesState, reviewList } from '../services/hardcover/series.js'
 import Plant, { seeded } from './Plant.jsx'
@@ -190,6 +191,7 @@ export default function Library() {
   const [showView, setShowView] = useState(false)
   const [width, setWidth] = useState(0)
   const [addMenu, setAddMenu] = useState(false)
+  const readRef = useRef(null)        // „Schon gelesen“: { } oder { hc: Eintrag von Hardcover }
   const listOnlyRef = useRef(false)   // „Nur ins Regal stellen“ (ohne Datei speichern)
   const settings = useSettings()
   const rootRef = useRef()
@@ -294,13 +296,17 @@ export default function Library() {
     e.target.value = ''
     const listOnly = listOnlyRef.current
     listOnlyRef.current = false
+    const asRead = readRef.current
+    readRef.current = null
     const errors = []
     let added = 0, reattached = 0, lastBook = null
     for (const [i, file] of files.entries()) {
       const onStep = showStep(file, i, files.length)
       onStep('read')
       try {
-        const { duplicate, attached, book: imported } = await (listOnly ? importListOnly(file) : importFile(file, askAttach, onStep))
+        const { duplicate, attached, book: imported } = await (listOnly ? importListOnly(file)
+          : asRead ? addReadBook(file, { ...asRead, askAttach, onStep, isPrivate: priv.unlocked }) : importFile(file, askAttach, onStep))
+        if (asRead) { added++; lastBook = imported; continue }
         if (priv.unlocked && imported && !imported.private) await updateBook(imported.id, { private: true, privateAt: Date.now() })
         if (attached) reattached++
         else if (!duplicate) { added++; lastBook = imported }
@@ -311,7 +317,10 @@ export default function Library() {
     }
     setBusy(null)
     await refresh()
-    if (added) {
+    if (added && asRead) {
+      setTab('archive')
+      setDone(`Fertig: ${added === 1 ? `„${lastBook?.title ?? 'Buch'}“ steht` : `${added} Bücher stehen`} jetzt bei „Gelesen“. Für das Wissensbuch müssen Reihe und Band stimmen (beim Buch „…“).`)
+    } else if (added) {
       setTab('want')   // neue Bücher stehen bei „Will ich lesen“
       setDone(added === 1 ? `Fertig: „${lastBook?.title ?? 'Buch'}“ steht jetzt bei „Will ich lesen“.` : `Fertig: ${added} Bücher stehen jetzt bei „Will ich lesen“.`)
     }
@@ -886,10 +895,13 @@ export default function Library() {
               <>
                 <div className="add-menu-backdrop" onClick={() => setAddMenu(false)} />
                 <div className="add-menu" role="menu">
-                  <button role="menuitem" onClick={() => { setAddMenu(false); listOnlyRef.current = false; fileInput.current.click() }}>
+                  <button role="menuitem" onClick={() => { setAddMenu(false); listOnlyRef.current = false; readRef.current = null; fileInput.current.click() }}>
                     <b>Bücher & Hörbücher</b><span>werden auf diesem Gerät gespeichert</span>
                   </button>
-                  <button role="menuitem" onClick={() => { setAddMenu(false); listOnlyRef.current = true; fileInput.current.click() }}>
+                  <button role="menuitem" onClick={() => { setAddMenu(false); listOnlyRef.current = false; readRef.current = {}; fileInput.current.click() }}>
+                    <b>Schon gelesene Bücher</b><span>kommen zu „Gelesen“, z. B. frühere Bände einer Reihe</span>
+                  </button>
+                  <button role="menuitem" onClick={() => { setAddMenu(false); listOnlyRef.current = true; readRef.current = null; fileInput.current.click() }}>
                     <b>Nur ins Regal stellen</b><span>ohne Datei – zeigt, was du hast, braucht kaum Speicher</span>
                   </button>
                 </div>
@@ -1005,7 +1017,13 @@ export default function Library() {
       {pinOpen && <PinDialog onClose={() => setPinOpen(false)} onDone={() => { setPinOpen(false); setTab('reading') }} />}
       {showCloud && <CloudPanel onClose={() => setShowCloud(false)} />}
       {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} groups={GROUPS} onReview={activeTab === 'want' && hc.signedIn && !priv.unlocked ? () => { setShowView(false); setReviewing(true) } : undefined} groupSorts={GROUP_SORTS} woods={WOODS} formats={FILTERS} onClose={() => setShowView(false)} />}
-      {hcOpen && <HardcoverBook book={hcOpen} onClose={() => setHcOpen(null)} />}
+      {hcOpen && <HardcoverBook book={hcOpen} onClose={() => setHcOpen(null)} onAddFile={() => {
+        const b = hcOpen
+        setHcOpen(null)
+        listOnlyRef.current = false
+        readRef.current = { hc: { id: Number(String(b.id).split(':')[1]), title: b.title, image: b.image, readDate: b.readDate }, target: b.series ? { series: b.series, seriesIndex: String(b.seriesIndex ?? '') } : undefined }
+        fileInput.current.removeAttribute('multiple'); fileInput.current.click(); fileInput.current.setAttribute('multiple', '')
+      }} />}
       {reviewing && <SeriesReview books={visible.filter(b => !b.fromHardcover)} onSaved={refresh} onClose={() => setReviewing(false)} onEdit={b => { setReviewing(false); setEditing(b) }} />}
       {readBook && (
         <ReadSheet book={readBook} loaded={[readBook, readBook.partner].some(x => x && !isMissingFile(x))}

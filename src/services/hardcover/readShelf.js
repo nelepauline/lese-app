@@ -3,6 +3,8 @@
 //  - Steht ein Buch auf Hardcover als gelesen mit Datum, gilt dieses Datum
 //    (mehrmals gelesen = mehrmals im Schrank).
 //  - Nur in der App als gelesen markierte Bücher bleiben mit ihrem eigenen Datum.
+//    Ausnahme 2026: Dort zählt nur, was bei Hardcover steht (die Daten aus der App
+//    stimmten nicht). Ohne Anmeldung bei Hardcover bleiben die eigenen Daten.
 //  - Private Bücher erscheinen auch über Hardcover nicht, solange das private Regal zu ist.
 export const plain = s => (s ?? '').toLocaleLowerCase('de').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 const words = s => plain(s).split(' ').filter(w => w.length > 2)
@@ -23,6 +25,7 @@ export function dayToTime(day) {
 
 // books: alle Bücher der App, hcBooks: siehe api.readBooks()
 // → { list: [{ key, book, at }], undated: Anzahl gelesener Hardcover-Bücher ohne Datum }
+const HARDCOVER_ONLY_YEAR = 2026
 export function buildReadShelf(books, hcBooks, showPrivate) {
   const bySync = new Map(books.filter(b => b.syncKey).map(b => [b.syncKey, b]))
   const seen = new Set(), used = new Set(), list = []
@@ -44,7 +47,9 @@ export function buildReadShelf(books, hcBooks, showPrivate) {
       continue
     }
     const when = members.filter(m => m.read).map(m => m.readDate ?? m.readChangedAt).filter(Boolean)
-    if (when.length) list.push({ key: book.id, book, at: Math.min(...when) })
+    const at = when.length ? Math.min(...when) : null
+    const skip = at && hcBooks.length > 0 && new Date(at).getFullYear() === HARDCOVER_ONLY_YEAR && !members.some(m => m.private)
+    if (at && !skip) list.push({ key: book.id, book, at })
     else if (hits.length) undated++
   }
   for (const h of hcBooks) {
