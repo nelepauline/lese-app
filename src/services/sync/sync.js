@@ -20,7 +20,7 @@
 import { useSyncExternalStore } from 'react'
 import {
   listBooks, getAllProgress, listBookmarks, addBookmark, deleteBookmark, getBook, getProgress, newId, updateBook, getCover, putCover,
-  listHighlights, putHighlight, deleteHighlight, listImages, putImage, deleteImage, putBook, deleteBook,
+  listHighlights, putHighlight, deleteHighlight, listImages, putImage, listInks, putInk, deleteInk, deleteImage, putBook, deleteBook,
 } from '../../db/db.js'
 import { getCategoryData, applyRemoteCategories } from '../highlights.js'
 import { mergeRemoteVocab } from '../vocab.js'
@@ -157,6 +157,12 @@ function samePlace(a, b) {
 const META = ['title', 'author', 'series', 'seriesIndex']
 const readFields = r => ({ read: !!r.value, readDate: r.date ?? undefined, readChangedAt: r.at })
 const pick = (obj, keys) => Object.fromEntries(keys.map(k => [k, obj?.[k] ?? '']))
+
+// Angaben zu einem Bild (ohne den Inhalt)
+const imageInfo = i => ({
+  name: i.name, kind: i.kind ?? '', links: i.links ?? [], pins: i.pins ?? [], ...(i.from ? { from: i.from } : {}),
+  createdAt: i.createdAt, updatedAt: i.updatedAt,
+})
 
 const blobToDataUrl = blob => new Promise((res, rej) => {
   const r = new FileReader()
@@ -353,6 +359,26 @@ async function merge(remote, tombs, koreader = []) {
       else { await putHighlight({ ...r, id: hid, bookId: book.id }); localChanged = true }
     }
 
+    // Zeichnungen: wie Markierungen, die neuere Änderung gewinnt
+    const inks = await listInks(book.id)
+    if (inks.length || entry.inks) {
+      entry.inks ??= {}
+      const have = new Set(inks.map(i => i.id))
+      for (const ink of inks) {
+        const r = entry.inks[ink.id]
+        if (r?.deleted) { await deleteInk(ink.id); localChanged = true }
+        else if (!r || ink.updatedAt > r.updatedAt) {
+          const { id: _id, bookId: _b, ...data } = ink
+          entry.inks[ink.id] = data; changed = true
+        } else if (r.updatedAt > ink.updatedAt) { await putInk({ ...r, id: ink.id, bookId: book.id }); localChanged = true }
+      }
+      for (const [iid, r] of Object.entries(entry.inks)) {
+        if (r.deleted || have.has(iid)) continue
+        if (tombs[iid]) { entry.inks[iid] = { deleted: tombs[iid] }; changed = true }
+        else { await putInk({ ...r, id: iid, bookId: book.id }); localChanged = true }
+      }
+    }
+
     // Eigene Bilder: Angaben hier, Bild-Inhalt im zweiten Gist
     entry.images ??= {}
     const imgs = await listImages(book.id)
@@ -362,12 +388,12 @@ async function merge(remote, tombs, koreader = []) {
       if (r?.deleted) { await deleteImage(img.id); localChanged = true }
       else if (!r) {
         mediaUploads[`img-${img.id}.txt`] = await blobToDataUrl(img.blob)
-        entry.images[img.id] = { name: img.name, createdAt: img.createdAt, updatedAt: img.updatedAt }
+        entry.images[img.id] = imageInfo(img)
         changed = true
       } else if (img.updatedAt > r.updatedAt) {
-        entry.images[img.id] = { ...r, name: img.name, updatedAt: img.updatedAt }; changed = true
+        entry.images[img.id] = { ...r, ...imageInfo(img) }; changed = true
       } else if (r.updatedAt > img.updatedAt) {
-        await putImage({ ...img, name: r.name, updatedAt: r.updatedAt }); localChanged = true
+        await putImage({ ...img, ...imageInfo(r) }); localChanged = true
       }
     }
     for (const [iid, r] of Object.entries(entry.images)) {
@@ -448,7 +474,7 @@ async function merge(remote, tombs, koreader = []) {
       for (const img of imageDownloads) {
         const url = files[`img-${img.id}.txt`]
         if (!url?.startsWith('data:image/')) continue
-        await putImage({ id: img.id, bookId: img.bookId, name: img.name, blob: await dataUrlToBlob(url), createdAt: img.createdAt, updatedAt: img.updatedAt })
+        await putImage({ id: img.id, bookId: img.bookId, blob: await dataUrlToBlob(url), ...imageInfo(img) })
         localChanged = true
       }
       for (const { book, key, updatedAt } of coverDownloads) {

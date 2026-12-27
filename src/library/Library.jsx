@@ -1,5 +1,5 @@
 // Bibliothek: alle Bücher und Hörbücher mit Cover, Titel, Autor und Fortschritt.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { withKindleProgress } from '../services/koreader/kindle.js'
 import { listBooks, getAllProgress, deleteBook, setRead, setShelf, updateBook, unloadFile } from '../db/db.js'
 import NewsCard from '../components/NewsCard.jsx'
@@ -22,6 +22,11 @@ import Lights, { isLightsSeason } from './Lights.jsx'
 import { useSettings } from '../settings/settings.js'
 import { useViewsVersion, viewsChanged } from '../services/views.js'
 import ViewPanel from './ViewPanel.jsx'
+import HardcoverBook from './HardcoverBook.jsx'
+import SeriesReview from './SeriesReview.jsx'
+import { useHardcover, readBooksCached, refreshReadBooks, readingNowCached, refreshReadingNow } from '../services/hardcover/hardcover.js'
+import { hardcoverShelf } from '../services/hardcover/readShelf.js'
+import { checkSeries, seriesInfo, useSeriesState, reviewList } from '../services/hardcover/series.js'
 import Plant, { seeded } from './Plant.jsx'
 
 // Bei jedem Öffnen der App neue Pflanzen (innerhalb einer Sitzung bleiben sie stehen)
@@ -163,12 +168,20 @@ export default function Library() {
   const stats = useStats()
   const [showCloud, setShowCloud] = useState(false)
   const [editing, setEditing] = useState(null)
+  const hc = useHardcover()
+  const [hcBooks, setHcBooks] = useState(() => ({ read: readBooksCached(), now: readingNowCached() }))
+  const [hcOpen, setHcOpen] = useState(null)       // Buch, das nur auf Hardcover steht
+  const [reviewing, setReviewing] = useState(false)
+  useSeriesState()   // neu zeichnen, wenn Serien-Angaben da sind
   const [readBook, setReadBook] = useState(null)   // gelesenes Buch: Übersicht der Markierungen
   const [viewsByMode, setViewsByMode] = useState(() => ({ normal: loadViews(), alt: loadViews(ALT_VIEW_KEY) }))
   const mode = priv.unlocked ? 'alt' : 'normal'
   const views = viewsByMode[mode]
+  // Bücher, die nur auf Hardcover stehen („Lese ich“ und „Gelesen“)
+  const hcOnly = useMemo(() => priv.unlocked || !allBooks ? [] : hardcoverShelf(allBooks, hcBooks), [allBooks, hcBooks, priv.unlocked])
+  const shelfCounts = Object.fromEntries(SHELVES.map(([k]) => [k, [...(books ?? []), ...hcOnly].filter(b => shelfOf(b) === k).length]))
   // Ansicht des aktuellen Reiters (Pausiert/Gelesen nur, wenn es Bücher darin gibt)
-  const viewKey = !VIEW_TABS.includes(tab) || (OPTIONAL_SHELVES.includes(tab) && !(books ?? []).some(b => shelfOf(b) === tab)) ? 'reading' : tab
+  const viewKey = !VIEW_TABS.includes(tab) || (OPTIONAL_SHELVES.includes(tab) && !shelfCounts[tab]) ? 'reading' : tab
   const view = views[viewKey] ?? views.reading
   const sort = view.sort
   const [plantTaps, setPlantTaps] = useState({})   // Antippen tauscht die Pflanze
@@ -191,6 +204,20 @@ export default function Library() {
   // Ansicht von einem anderen Gerät übernommen → neu laden
   const viewsVersion = useViewsVersion()
   useEffect(() => { if (viewsVersion) setViewsByMode({ normal: loadViews(), alt: loadViews(ALT_VIEW_KEY) }) }, [viewsVersion])
+
+  // Einmalig: „Will ich lesen“ nach Serien ordnen (Bücher ohne Serie stehen unter „Einzelbände“)
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('lese-app:want-series-v1')) return
+      localStorage.setItem('lese-app:want-series-v1', '1')
+      const v = loadViews()
+      if (v.want.groupBy !== 'none') return
+      v.want.groupBy = 'series'
+      localStorage.setItem(VIEW_KEY, JSON.stringify(v))
+      setViewsByMode(all => ({ ...all, normal: v }))
+      viewsChanged()
+    } catch { /* egal */ }
+  }, [])
 
   // Breite der Bibliothek messen (für Regal-Reihen und Cover-Größe)
   useLayoutEffect(() => {
@@ -223,6 +250,25 @@ export default function Library() {
   }, [])
 
   useEffect(() => { refresh() }, [refresh, cloud.version, sync.dataVersion])
+  // Beim Schließen eines Buchs wird die Stelle erst kurz danach gespeichert → noch einmal nachsehen.
+  // Auch beim Zurückkommen in die App: vielleicht wurde woanders weitergelesen.
+  useEffect(() => {
+    const t = setTimeout(refresh, 1000)
+    const onVis = () => { if (document.visibilityState === 'visible') refresh() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', onVis) }
+  }, [refresh])
+  // Hardcover: gelesene und gerade gelesene Bücher, Serien-Angaben
+  useEffect(() => {
+    setHcBooks({ read: readBooksCached(), now: readingNowCached() })
+    if (!hc.signedIn) return
+    let alive = true
+    const show = () => { if (alive) setHcBooks({ read: readBooksCached(), now: readingNowCached() }) }
+    refreshReadingNow().then(show)
+    refreshReadBooks().then(show)
+    const t = setTimeout(() => checkSeries({ onSaved: () => alive && refresh() }), 4000)
+    return () => { alive = false; clearTimeout(t) }
+  }, [hc.signedIn, refresh])
   // Gerade beim Cloud-Dienst angemeldet, aber noch kein Ordner → Auswahl öffnen
   useEffect(() => { if (cloud.justSignedIn && !cloud.folder) setShowCloud(true) }, [cloud.justSignedIn, cloud.folder])
   useEffect(() => { sessionStorage.setItem('lib-tab', tab) }, [tab])
@@ -417,6 +463,7 @@ export default function Library() {
   }
 
   function open(book) {
+    if (book.fromHardcover) { if (!selecting) setHcOpen(book); return }
     if (selecting) { toggleSelect(book); return }
     if (book.read) { setReadBook(book); return }   // gelesen → Übersicht statt Buch
     return openFile(book)
@@ -436,16 +483,15 @@ export default function Library() {
     navigate(book.type === 'audiobook' ? `/listen/${book.id}` : `/read/${book.id}`)
   }
 
-  const shelfCounts = Object.fromEntries(SHELVES.map(([k]) => [k, (books ?? []).filter(b => shelfOf(b) === k).length]))
   const activeTab = viewKey
   const filter = view.format ?? 'all'
   // Buchpaare erscheinen bei "Bücher" UND bei "Hörbücher"
-  const visible = (books ?? []).filter(b => shelfOf(b) === activeTab).filter(b =>
+  const visible = [...(books ?? []), ...(selecting ? [] : hcOnly)].filter(b => shelfOf(b) === activeTab).filter(b =>
     (filter === 'all' || b.type === filter || (filter === 'audiobook' && b.partner)))
   // Sortieren: erst nach der 1. Wahl, bei Gleichstand nach der 2. Wahl
   // Reihe = nach Serie und Band, Bücher ohne Serie danach nach Titel
   const bySeriesOrder = (a, b) => (!a.series) - (!b.series) || byText(a.series, b.series) || bySeries(a, b)
-  const fractionOf = b => Math.max(progress[b.id]?.fraction ?? 0, (b.partner && progress[b.partner.id]?.fraction) || 0)
+  const fractionOf = b => Math.max(b.hcFraction ?? 0, progress[b.id]?.fraction ?? 0, (b.partner && progress[b.partner.id]?.fraction) || 0)
   const isFinished = b => !!b.finishedAt || fractionOf(b) >= 0.98
   // "Lese gerade": angefangen, aber noch nicht beendet und nicht pausiert
   // (ab 1 %, damit kurzes Reinschauen nicht als „lese gerade“ zählt)
@@ -503,15 +549,37 @@ export default function Library() {
 
   // Buchpaar: neuerer Stand von E-Book und Hörbuch
   const progressOf = book => {
+    if (book.fromHardcover) return book.read ? null : { fraction: book.hcFraction }
     const a = progress[book.id], b = book.partner && progress[book.partner.id]
     return !b ? a : !a ? b : ((b.updatedAt ?? 0) > (a.updatedAt ?? 0) ? b : a)
   }
 
-  // „Weiterlesen“: das zuletzt geöffnete, angefangene Buch (nicht gelesen)
-  const lastUsed = b => Math.max(b.lastOpenedAt || 0, progressOf(b)?.updatedAt || 0)
-  const continueBook = (books ?? [])
-    .filter(b => !b.read && isReading(b))
-    .sort((a, b) => lastUsed(b) - lastUsed(a))[0]
+  // „Weiterlesen“: das Buch, in dem du zuletzt wirklich gelesen oder gehört hast
+  // (gemessene Lesezeit ab 1 Minute, auch vom Kindle) – kurz hineinschauen zählt nicht.
+  const lastSession = useMemo(() => {
+    const m = new Map()   // Buch-ID oder Titel → { sec je Tag, zuletzt }
+    for (const x of stats.sessions) {
+      if (x.est) continue
+      for (const k of x.b ? [x.b, 't:' + x.t] : ['t:' + x.t]) {
+        const o = m.get(k) ?? { sec: 0, end: 0, at: 0 }
+        if (x.s - o.end > 6 * 3600_000) o.sec = 0
+        o.sec += (x.e - x.s) / 1000; o.end = Math.max(o.end, x.e)
+        if (o.sec >= 60) o.at = o.end
+        m.set(k, o)
+      }
+    }
+    return m
+  }, [stats.sessions])
+  const lastUsed = b => {
+    const read = Math.max(0, ...[b, b.partner].filter(Boolean).flatMap(x => [lastSession.get(x.id)?.at ?? 0, lastSession.get('t:' + x.title)?.at ?? 0]))
+    const p = progressOf(b)
+    const kindle = p?.deviceId || p?.device ? p.updatedAt ?? 0 : 0
+    return Math.max(read, kindle)
+  }
+  const canContinue = (books ?? []).filter(b => !b.read && shelfOf(b) !== 'paused' && fractionOf(b) > 0 && fractionOf(b) < 0.98)
+  const continueBook = canContinue.filter(lastUsed).sort((a, b) => lastUsed(b) - lastUsed(a))[0]
+    // noch nie Lesezeit gemessen (z. B. neues Gerät) → zuletzt geöffnet
+    ?? canContinue.filter(isReading).sort((a, b) => Math.max(b.lastOpenedAt || 0, progressOf(b)?.updatedAt || 0) - Math.max(a.lastOpenedAt || 0, progressOf(a)?.updatedAt || 0))[0]
   const playingNow = continueBook && audio.book && [continueBook.id, continueBook.partner?.id].includes(audio.book.id)
 
   function renderContinue(book) {
@@ -532,7 +600,45 @@ export default function Library() {
     )
   }
 
+  // Buch, das nur auf Hardcover steht (nicht als Datei in der App)
+  function renderHardcover(book) {
+    const shelf = view.layout === 'shelf'
+    return (
+      <li key={book.id} className={shelf ? 'shelf-book' : 'book-card'}>
+        <button className="book-open" onClick={() => open(book)} aria-label={shelf ? `${book.title} (von Hardcover)` : undefined} title={[book.title, book.author].filter(Boolean).join(' – ')}>
+          <div className="cover-wrap">
+            <Cover book={book} />
+            <span className="hc-badge">Hardcover</span>
+            {shelf && !book.read && book.hcFraction > 0 && <div className="shelf-progress"><span style={{ width: `${book.hcFraction * 100}%` }} /></div>}
+          </div>
+          {!shelf && <><div className="book-title">{book.title}</div>{book.author && <div className="book-author">{book.author}</div>}</>}
+        </button>
+        {!shelf && !book.read && (
+          <div className="book-meta">
+            <div className="progress-bar"><span style={{ width: `${book.hcFraction * 100}%` }} /></div>
+            <span className="book-percent">{percent(book.hcFraction)}</span>
+          </div>
+        )}
+      </li>
+    )
+  }
+  // Wie viele Teile hat die Reihe? ● erschienen, ○ geplant; dieser Band ist hervorgehoben
+  function renderSeriesBadge(book) {
+    const s = activeTab === 'want' && seriesInfo(book)
+    if (!s) return null
+    const label = `${Number.isFinite(s.pos) ? `Band ${String(s.pos).replace('.', ',')} · ` : ''}${s.vols.length} Teile${s.planned ? `, davon ${s.planned} geplant` : ''}`
+    return (
+      <span className="series-badge" title={label} aria-label={label}>
+        {s.vols.length <= 8
+          ? <span className="series-dots">{s.vols.map(v => <i key={v.n} className={`${v.out ? '' : 'planned'} ${v.n === s.pos ? 'me' : ''}`} />)}</span>
+          : <span>{Number.isFinite(s.pos) ? `${s.pos}/` : ''}{s.vols.length}</span>}
+        {s.planned > 0 && <span className="series-planned">{s.planned} geplant</span>}
+      </span>
+    )
+  }
+
   function renderBook(book) {
+    if (book.fromHardcover) return renderHardcover(book)
     const p = progressOf(book)
     const f = p?.fraction ?? 0
     const missing = isMissingFile(book)
@@ -546,6 +652,7 @@ export default function Library() {
             <Cover book={book} />
             {selecting && <span className={`select-mark ${selected.has(book.id) ? 'on' : ''}`} aria-hidden="true"><Icon name="check" size={14} /></span>}
             {!selecting && <FormatBadge book={book} />}
+            {!selecting && renderSeriesBadge(book)}
             {inCloud && dl == null && <span className="badge badge-left" title={`In ${PROVIDER_NAME} – zum Herunterladen tippen`}><Icon name="cloud" size={14} /></span>}
             {missing && <span className="missing-badge">{missingLabel(book)}</span>}
             {dl != null && (
@@ -590,6 +697,7 @@ export default function Library() {
 
   // Regal: Cover stehen auf Brettern; "…" und Fortschritt liegen auf dem Cover
   function renderShelfBook(book) {
+    if (book.fromHardcover) return renderHardcover(book)
     const p = progressOf(book)
     const f = p?.fraction ?? 0
     const missing = isMissingFile(book)
@@ -603,6 +711,7 @@ export default function Library() {
             <Cover book={book} />
             {selecting && <span className={`select-mark ${selected.has(book.id) ? 'on' : ''}`} aria-hidden="true"><Icon name="check" size={14} /></span>}
             {!selecting && <FormatBadge book={book} />}
+            {!selecting && renderSeriesBadge(book)}
             {inCloud && dl == null && !missing && <span className="badge badge-left"><Icon name="cloud" size={14} /></span>}
             {missing && <span className="missing-badge">{missingLabel(book)}</span>}
             {f > 0 && !inCloud && <div className="shelf-progress"><span style={{ width: `${f * 100}%` }} /></div>}
@@ -619,6 +728,14 @@ export default function Library() {
       </li>
     )
   }
+
+  // Überschrift einer Reihe: „5 Teile, davon 1 geplant“
+  function groupInfo(g) {
+    const s = activeTab === 'want' && view.groupBy === 'series' && g.books[0]?.series && g.books.map(seriesInfo).find(Boolean)
+    return s ? <span className="muted group-parts">· Reihe mit {s.vols.length} Teilen{s.planned ? `, davon ${s.planned} geplant` : s.done ? ', abgeschlossen' : ''}</span> : null
+  }
+  const review = activeTab === 'want' && !priv.unlocked && hc.signedIn ? reviewList(visible) : null
+  const toReview = review ? review.diff.length : 0
 
   // Genau eine Pflanze pro Reiter-Seite – an zufälliger Reihe und Stelle
   // (bei jedem Öffnen der App neu, innerhalb einer Sitzung bleibt sie stehen)
@@ -735,7 +852,7 @@ export default function Library() {
 
       {continueBook && !playingNow && !selecting && !busy && renderContinue(continueBook)}
 
-      {books?.length > 0 && (
+      {(books?.length > 0 || hcOnly.length > 0) && (
         <div className="library-tools">
           <nav className="segmented shelf-tabs" aria-label="Regale">
             {SHELVES.filter(([key]) => !OPTIONAL_SHELVES.includes(key) || shelfCounts[key]).map(([key, label]) => (
@@ -771,6 +888,12 @@ export default function Library() {
         </div>
       )}
 
+      {toReview > 0 && !selecting && !busy && (
+        <button className="notice review-notice" onClick={() => setReviewing(true)}>
+          Bei {toReview} {toReview === 1 ? 'Buch' : 'Büchern'} steht bei Hardcover etwas anderes. <b>Angaben prüfen</b>
+        </button>
+      )}
+
       {books && books.length === 0 && !busy && (
         <div className="empty">
           <Icon name="book" size={44} />
@@ -783,7 +906,7 @@ export default function Library() {
 
       {groups.map((g, gi) => (
         <section key={g.name ?? 'all'} className="book-group">
-          {g.name && <h2 className="group-title">{g.name} <span className="muted">{g.books.length}</span></h2>}
+          {g.name && <h2 className="group-title">{g.name} <span className="muted">{g.books.length}</span>{groupInfo(g)}</h2>}
           {renderGroup(g.books, gi)}
         </section>
       ))}
@@ -828,7 +951,9 @@ export default function Library() {
 
       {pinOpen && <PinDialog onClose={() => setPinOpen(false)} onDone={() => { setPinOpen(false); setTab('reading') }} />}
       {showCloud && <CloudPanel onClose={() => setShowCloud(false)} />}
-      {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} groups={GROUPS} groupSorts={GROUP_SORTS} woods={WOODS} formats={FILTERS} onClose={() => setShowView(false)} />}
+      {showView && <ViewPanel view={view} onChange={changeView} sort={sort} sorts={SORTS} groups={GROUPS} onReview={activeTab === 'want' && hc.signedIn && !priv.unlocked ? () => { setShowView(false); setReviewing(true) } : undefined} groupSorts={GROUP_SORTS} woods={WOODS} formats={FILTERS} onClose={() => setShowView(false)} />}
+      {hcOpen && <HardcoverBook book={hcOpen} onClose={() => setHcOpen(null)} />}
+      {reviewing && <SeriesReview books={visible.filter(b => !b.fromHardcover)} onSaved={refresh} onClose={() => setReviewing(false)} onEdit={b => { setReviewing(false); setEditing(b) }} />}
       {readBook && (
         <ReadSheet book={readBook} loaded={[readBook, readBook.partner].some(x => x && !isMissingFile(x))}
           freeSize={[readBook, readBook.partner].filter(x => x && hasLocalFile(x)).reduce((n, x) => n + (x.size || 0), 0)}

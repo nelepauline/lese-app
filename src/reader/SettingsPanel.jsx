@@ -94,6 +94,17 @@ export default function SettingsPanel({ onClose }) {
         <Choice value={s.flow} onChange={v => set({ flow: v })}
           options={[['paginated', 'Blättern'], ['scrolled', 'Scrollen']]} />
 
+        <label className="check">
+          <input type="checkbox" checked={s.nameMarks !== false} onChange={e => set({ nameMarks: e.target.checked })} />
+          Bekannte Personen und Orte überall farbig markieren
+        </label>
+
+        {document.fullscreenEnabled && (
+          <button className="btn" onClick={() => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {})}>
+            Vollbild an/aus (ohne Uhr und Akku oben)
+          </button>
+        )}
+
         <label>Hintergrund-Geräusch</label>
         {/* direkt beim Antippen starten – das iPhone erlaubt Ton nur nach einer Berührung */}
         <Choice value={s.ambient ?? 'off'} onChange={v => { set({ ambient: v }); setAmbient(v, s.ambientVolume) }} options={AMBIENTS} />

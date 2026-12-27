@@ -784,6 +784,12 @@ export class Paginator extends HTMLElement {
     get end() {
         return this.start + this.size
     }
+    // Lesezeit: am Anfang des Kapitels? iOS federt beim Ziehen über den Rand
+    // hinaus (negativer Wert) – das zählt auch als Anfang.
+    get atScrollStart() {
+        const pos = this.#container[this.scrollProp]
+        return (this.#vertical ? -pos : pos) <= 1
+    }
     get page() {
         return Math.floor(((this.start + this.end) / 2) / this.size)
     }

@@ -3,6 +3,13 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.13', date: '2026-12-27', items: [
+      'Personen und Orte: einmal markieren, dann sind sie überall farbig. Antippen zeigt alle Stellen bis zu deinem Lesestand, Bilder und Beziehungen.',
+      'Bilder im Buch antippen und heranzoomen, Karten mit Stecknadeln versehen und direkt auf der Seite zeichnen. Nach einer Pause hilft „Was bisher geschah“.',
+      'Bibliothek: Bücher von Hardcover bei „Lese ich“ und „Gelesen“, und bei Reihen siehst du alle Teile, auch geplante.',
+    ],
+  },
+  {
     version: '1.12', date: '2026-12-25', items: [
       'Echte Bücher zählen jetzt mit: Seiten, die du bei Hardcover einträgst, erscheinen im Kalender und zählen für Tagesziel und Streak.',
       'Dafür einmal in den Einstellungen bei Hardcover auf „Erlaubnis geben“ tippen.',

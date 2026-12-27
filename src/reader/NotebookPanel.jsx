@@ -5,9 +5,10 @@ import Sheet from '../components/Sheet.jsx'
 import Icon from '../components/Icon.jsx'
 import { BookmarkList } from './BookmarksPanel.jsx'
 import CategoryEditor from './CategoryEditor.jsx'
-import ImageViewer from './ImageViewer.jsx'
+import { SavedImageViewer, ImageStrip, linkTargets, useBlobUrls } from './ImageLinks.jsx'
+import { cleanName } from './mentions.js'
 import { colorOf, REACTIONS, reactionEmoji, groupKey } from '../services/highlights.js'
-import { listImages, addImage, renameImage, removeImage } from '../services/bookImages.js'
+import { listImages, addImage, isLinked } from '../services/bookImages.js'
 import { clock } from '../lib/format.js'
 
 const ALL_TABS = [['highlights', 'Markierungen'], ['bookmarks', 'Lesezeichen'], ['images', 'Bilder']]
@@ -18,7 +19,7 @@ const whereOf = h => [h.chapter, h.position != null ? clock(h.position) : h.frac
 
 export default function NotebookPanel({
   bookId, tab: initialTab = 'highlights', tabs = ['highlights', 'bookmarks', 'images'], highlights, categories, bookmarks = [],
-  onSelect, onOpenHighlight, onDeleteBookmark, onSearch, onClose,
+  onSelect, onOpenHighlight, onDeleteBookmark, onSearch, onEntity, onImages, chapter, onClose,
 }) {
   const [tab, setTab] = useState(initialTab)
   const [editCats, setEditCats] = useState(false)
@@ -28,16 +29,17 @@ export default function NotebookPanel({
       {editCats ? <CategoryEditor categories={categories} highlights={highlights} onDone={() => setEditCats(false)} /> : (
         <>
           <nav className="segmented nb-tabs" aria-label="Bereich">
-            {ALL_TABS.filter(([key]) => tabs.includes(key)).map(([key, label]) => (
+            {[...ALL_TABS.filter(([key]) => tabs.includes(key)), ...(chapter ? [['chapter', 'Kapitel']] : [])].map(([key, label]) => (
               <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>
             ))}
           </nav>
           {tab === 'highlights' && (
             <HighlightOverview highlights={highlights} categories={categories} onSelect={onSelect}
-              onOpen={onOpenHighlight} onSearch={onSearch} onEditCategories={() => setEditCats(true)} />
+              onOpen={onOpenHighlight} onSearch={onSearch} onEntity={onEntity} onImages={onImages} onEditCategories={() => setEditCats(true)} />
           )}
+          {tab === 'chapter' && chapter}
           {tab === 'bookmarks' && <BookmarkList bookmarks={bookmarks} onSelect={onSelect} onDelete={onDeleteBookmark} />}
-          {tab === 'images' && <ImageGallery bookId={bookId} />}
+          {tab === 'images' && <ImageGallery bookId={bookId} targets={linkTargets(highlights, categories)} onGoTo={onSelect} onImages={onImages} />}
         </>
       )}
     </Sheet>
@@ -45,7 +47,14 @@ export default function NotebookPanel({
 }
 
 // ---------------------------------------------------------------------------
-export function HighlightOverview({ highlights, categories, onSelect, onOpen, onSearch, onEditCategories }) {
+export function HighlightOverview({ highlights, categories, onSelect, onOpen, onSearch, onEntity, onImages, onEditCategories }) {
+  // Bilder, die einer Person, einem Ort oder einer Markierung zugeordnet sind
+  const [images, setImages] = useState([])
+  const bookIds = [...new Set(highlights.map(h => h.bookId))].sort().join('|')
+  const loadImages = () => Promise.all(bookIds.split('|').filter(Boolean).map(listImages)).then(l => setImages(l.flat()))
+  useEffect(() => { loadImages() }, [bookIds]) // eslint-disable-line react-hooks/exhaustive-deps
+  const targets = useMemo(() => linkTargets(highlights, categories), [highlights, categories])
+  const pics = { of: (catId, key) => images.filter(i => isLinked(i, catId, key)), targets, changed: () => { loadImages(); onImages?.() } }
   const [catFilter, setCatFilter] = useState('all')
   const [reaction, setReaction] = useState('')
   const [open, setOpen] = useState(null) // aufgeklappte Gruppe
@@ -103,8 +112,8 @@ export function HighlightOverview({ highlights, categories, onSelect, onOpen, on
           <h3><span className="hl-dot" style={{ background: colorOf(cat.color).chip }} />{cat.name}
             <span className="muted"> {items.length}</span></h3>
           {cat.group ? <GroupedList items={items} cat={cat} open={open} setOpen={setOpen}
-            onSelect={onSelect} onOpen={onOpen} onSearch={onSearch} />
-            : <ul className="nb-list">{items.map(h => <HighlightItem key={h.id} h={h} cat={cat} onSelect={onSelect} onOpen={onOpen} />)}</ul>}
+            onSelect={onSelect} onOpen={onOpen} onSearch={onSearch} onEntity={onEntity} pics={pics} />
+            : <ul className="nb-list">{items.map(h => <HighlightItem key={h.id} h={h} cat={cat} onSelect={onSelect} onOpen={onOpen} pics={pics} />)}</ul>}
         </section>
       ))}
 
@@ -114,7 +123,7 @@ export function HighlightOverview({ highlights, categories, onSelect, onOpen, on
 }
 
 // Namen/Orte: gleiche Texte zusammengefasst, aufklappbar mit allen Stellen
-function GroupedList({ items, cat, open, setOpen, onSelect, onOpen, onSearch }) {
+function GroupedList({ items, cat, open, setOpen, onSelect, onOpen, onSearch, onEntity, pics }) {
   const groups = useMemo(() => {
     const m = new Map()
     for (const h of items) {
@@ -130,20 +139,23 @@ function GroupedList({ items, cat, open, setOpen, onSelect, onOpen, onSearch }) 
       {groups.map(g => {
         const id = cat.id + ':' + g.key
         const isOpen = open === id
+        const own = pics.of(cat.id, groupKey(cleanName(g.label)))
         const notes = g.items.filter(h => h.note).length
         return (
           <li key={id} className="nb-group">
             <button className="nb-group-head" onClick={() => setOpen(isOpen ? null : id)} aria-expanded={isOpen}>
               <span className="nb-name" style={{ background: colorOf(cat.color).mark + '66' }}>{g.label}</span>
-              <span className="muted small">{g.items.length}× {notes ? `· ${notes} Notiz${notes > 1 ? 'en' : ''}` : ''}</span>
+              <span className="muted small">{g.items.length}× {notes ? `· ${notes} Notiz${notes > 1 ? 'en' : ''}` : ''}{own.length ? ` · ${own.length} ${own.length > 1 ? 'Bilder' : 'Bild'}` : ''}</span>
               <span className="muted nb-chevron">{isOpen ? '▾' : '▸'}</span>
             </button>
             {isOpen && (
               <div className="nb-group-body">
+                <ImageStrip images={own} targets={pics.targets} onChanged={pics.changed} />
                 <ul className="nb-list">
                   {g.items.map(h => <HighlightItem key={h.id} h={h} cat={cat} onSelect={onSelect} onOpen={onOpen} compact />)}
                 </ul>
-                {onSearch && <button className="btn small" onClick={() => onSearch(g.label)}>Alle Stellen im Buch suchen</button>}
+                {onEntity && <button className="btn small" onClick={() => onEntity(cat.id, g.label)}>Übersicht mit allen Stellen</button>}
+                {onSearch && !onEntity && <button className="btn small" onClick={() => onSearch(g.label)}>Alle Stellen im Buch suchen</button>}
               </div>
             )}
           </li>
@@ -153,9 +165,10 @@ function GroupedList({ items, cat, open, setOpen, onSelect, onOpen, onSearch }) 
   )
 }
 
-function HighlightItem({ h, cat, onSelect, onOpen, compact }) {
+function HighlightItem({ h, cat, onSelect, onOpen, compact, pics }) {
+  const own = pics && !cat.group ? pics.of(cat.id, h.id) : []
   return (
-    <li className="nb-item">
+    <li className={`nb-item ${own.length ? 'with-pics' : ''}`}>
       <button className="nb-item-main" onClick={() => onSelect ? onSelect(h.position ?? h.cfi) : onOpen(h)}>
         {!compact && <span className="nb-text" style={{ borderColor: colorOf(cat.color).chip }}>{labelOf(h)}</span>}
         {compact && h.context && (
@@ -170,18 +183,19 @@ function HighlightItem({ h, cat, onSelect, onOpen, compact }) {
       <button className="icon-btn small" onClick={() => onOpen(h)} aria-label="Markierung bearbeiten" title="Bearbeiten">
         <Icon name="more" size={16} />
       </button>
+      {own.length > 0 && <ImageStrip images={own} targets={pics.targets} onChanged={pics.changed} />}
     </li>
   )
 }
 
 // ---------------------------------------------------------------------------
-function ImageGallery({ bookId }) {
-  const [images, setImages] = useState(null)
-  const [viewing, setViewing] = useState(null)
+function ImageGallery({ bookId, targets, onGoTo, onImages }) {
+  const [images, setImages] = useState([])
+  const [viewing, setViewing] = useState(null)   // id
   const [busy, setBusy] = useState(false)
   const input = useRef()
-  const urls = useMemo(() => new Map((images ?? []).map(i => [i.id, URL.createObjectURL(i.blob)])), [images])
-  useEffect(() => () => urls.forEach(u => URL.revokeObjectURL(u)), [urls])
+  const urls = useBlobUrls(images)
+  const cur = images.find(i => i.id === viewing)
 
   const reload = () => listImages(bookId).then(setImages)
   useEffect(() => { reload() }, [bookId]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -193,18 +207,18 @@ function ImageGallery({ bookId }) {
     setBusy(true)
     for (const f of files) await addImage(bookId, f)
     setBusy(false)
-    reload()
+    reload(); onImages?.()
   }
 
   return (
     <div className="nb-images">
-      <p className="muted small pad">Karten, Stammbäume oder andere Bilder zum Buch – immer griffbereit beim Lesen.</p>
+      <p className="muted small pad">Zeichnungen und Karten aus dem Buch: im Text antippen und speichern. Eigene Bilder fügst du hier hinzu.</p>
       <ul className="img-grid">
-        {(images ?? []).map(img => (
+        {images.map(img => (
           <li key={img.id}>
-            <button onClick={() => setViewing(img)}>
+            <button onClick={() => setViewing(img.id)}>
               <img src={urls.get(img.id)} alt="" />
-              <span>{img.name}</span>
+              <span>{img.kind === 'map' ? '🗺 ' : ''}{img.name}</span>
             </button>
           </li>
         ))}
@@ -216,13 +230,9 @@ function ImageGallery({ bookId }) {
         </li>
       </ul>
       <input ref={input} type="file" accept="image/*" multiple hidden onChange={onFiles} />
-      {viewing && (
-        <ImageViewer image={viewing} url={urls.get(viewing.id)} onClose={() => setViewing(null)}
-          onRename={async name => { setViewing(await renameImage(viewing, name)); reload() }}
-          onDelete={async () => {
-            if (!confirm(`„${viewing.name}“ löschen?`)) return
-            await removeImage(viewing); setViewing(null); reload()
-          }} />
+      {cur && (
+        <SavedImageViewer image={cur} url={urls.get(cur.id)} targets={targets} onGoTo={onGoTo} onClose={() => setViewing(null)}
+          onChanged={n => { if (!n) setViewing(null); reload(); onImages?.() }} />
       )}
     </div>
   )

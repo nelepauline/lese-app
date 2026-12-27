@@ -56,6 +56,8 @@ export function signOut() {
   api.signOut()
   save(USER_KEY, null)
   save(READ_KEY, null)
+  save(NOW_KEY, null)
+  nowCache = { list: [], at: 0 }
   save(DAYS_KEY, null)
   readCache = { list: [], at: 0 }
   setState({ signedIn: false, user: null, error: null })
@@ -99,6 +101,33 @@ export function refreshReadBooks(maxAge = 5 * 60_000) {
     } finally { readLoading = null }
   })()
 }
+
+// ---- Gerade auf Hardcover gelesen (für die Bibliothek) ----
+const NOW_KEY = 'lese-app:hc-now'        // { list, at }
+let nowCache = load(NOW_KEY, { list: [], at: 0 })
+export const readingNowCached = () => (state.signedIn ? nowCache.list : [])
+let nowLoading = null
+export function refreshReadingNow(maxAge = 5 * 60_000) {
+  if (!state.configured || !state.signedIn || Date.now() - nowCache.at < maxAge) return Promise.resolve(null)
+  return nowLoading ??= (async () => {
+    try {
+      const user = await ensureUser()
+      const list = await api.readingNow(user.id)
+      if (!state.signedIn) return null
+      nowCache = { list, at: Date.now() }
+      save(NOW_KEY, nowCache)
+      return list
+    } catch (err) {
+      if (err?.code !== 'offline') fail(err)
+      return null
+    } finally { nowLoading = null }
+  })()
+}
+
+// Für die Serien-Prüfung (series.js)
+export const canAsk = () => state.configured && state.signedIn && navigator.onLine !== false
+export const askSearch = q => api.searchBooks(q)
+export const askSeries = id => api.seriesBooks(id)
 
 // ---- Lesetage echter Bücher (Kalender, Tagesziel, Streak) ----
 const DAYS_KEY = 'lese-app:hc-days'        // { at } letzter Abruf

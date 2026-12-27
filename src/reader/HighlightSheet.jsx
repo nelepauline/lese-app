@@ -6,7 +6,7 @@ import { clock } from '../lib/format.js'
 
 // Hörbuch-Markierungen haben statt Text eine Position (Sekunden) und ein
 // optionales Stichwort (z. B. ein Name) – dann gibt es "Anhören" statt "Suchen".
-export default function HighlightSheet({ highlight, categories, autoFocusNote, onChange, onDelete, onSearch, onPlay, onClose }) {
+export default function HighlightSheet({ highlight, categories, autoFocusNote, onChange, onDelete, onSearch, onEntity, onPlay, onClose }) {
   const [h, setH] = useState(highlight)
   const [note, setNote] = useState(highlight.note ?? '')
   const [label, setLabel] = useState(highlight.text ?? '')
@@ -84,6 +84,7 @@ export default function HighlightSheet({ highlight, categories, autoFocusNote, o
         <div className="sync-buttons">
           {isAudio
             ? onPlay && <button className="btn" onClick={() => onPlay(h)}>▶ Anhören</button>
+            : onEntity && cat?.group ? <button className="btn" onClick={() => onEntity(h.catId, h.text)}>Übersicht mit allen Stellen</button>
             : onSearch && <button className="btn" onClick={() => onSearch(h.text)}>Im Buch suchen</button>}
           <button className="btn btn-danger" onClick={() => onDelete(h)}>Löschen</button>
         </div>

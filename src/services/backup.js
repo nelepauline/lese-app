@@ -30,8 +30,8 @@ const blobToDataUrl = blob => new Promise((res, rej) => {
 const dataUrlToBlob = async url => (await fetch(url)).blob()
 
 export async function createBackup({ includeLogins = true } = {}) {
-  const [books, covers, progress, bookmarks, highlights, images] = await Promise.all(
-    ['books', 'covers', 'progress', 'bookmarks', 'highlights', 'images'].map(dumpStore))
+  const [books, covers, progress, bookmarks, highlights, images, inks] = await Promise.all(
+    ['books', 'covers', 'progress', 'bookmarks', 'highlights', 'images', 'inks'].map(dumpStore))
   const data = {
     app: 'lesezeit', kind: 'backup', version: 1, createdAt: Date.now(),
     books: books.map(([, b]) => b),
@@ -39,6 +39,7 @@ export async function createBackup({ includeLogins = true } = {}) {
     progress: Object.fromEntries(progress),
     bookmarks: bookmarks.map(([, b]) => b),
     highlights: highlights.map(([, h]) => h),
+    inks: inks.map(([, i]) => i),
     images: await Promise.all(images.map(async ([, img]) => ({ ...img, blob: await blobToDataUrl(img.blob) }))),
     storage: Object.fromEntries([...STORAGE_KEYS, ...(includeLogins ? LOGIN_KEYS : [])]
       .map(k => [k, localStorage.getItem(k)]).filter(([, v]) => v != null)),
@@ -108,6 +109,7 @@ export async function restoreBackup(data) {
   }
   for (const bm of data.bookmarks ?? []) await putRaw('bookmarks', { ...bm, bookId: mapId(bm.bookId) })
   for (const h of data.highlights ?? []) await putRaw('highlights', { ...h, bookId: mapId(h.bookId) })
+  for (const i of data.inks ?? []) await putRaw('inks', { ...i, bookId: mapId(i.bookId) })
   for (const img of data.images ?? []) await putRaw('images', { ...img, bookId: mapId(img.bookId), blob: await dataUrlToBlob(img.blob) })
   for (const [k, v] of Object.entries(data.storage ?? {})) { try { localStorage.setItem(k, v) } catch { /* egal */ } }
 

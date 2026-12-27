@@ -1,6 +1,6 @@
 // EPUB-Reader: zeigt das Buch mit foliate-js an und steuert Blättern,
 // Fortschritt, Inhaltsverzeichnis, Lesezeichen, Suche und Einstellungen.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getBook, getFile, updateBook, listBookmarks, addBookmark, deleteBookmark, newId } from '../db/db.js'
 import { saveProgress, getProgress } from '../services/progress.js'
 import { updateSettings, useSettings, useSystemDark, activeScheme, pageTheme, schemeVars, schemeFromPage, MARGINS } from '../settings/settings.js'
@@ -17,7 +17,16 @@ import SettingsPanel from './SettingsPanel.jsx'
 import NotebookPanel from './NotebookPanel.jsx'
 import HighlightSheet from './HighlightSheet.jsx'
 import LookupSheet from './LookupSheet.jsx'
-import { SelectionBar, ReactBar } from './HighlightBar.jsx'
+import MarkPanel from './HighlightBar.jsx'
+import EntitySheet from './EntitySheet.jsx'
+import ImageViewer from './ImageViewer.jsx'
+import MapViewer from './MapViewer.jsx'
+import InkLayer from './InkLayer.jsx'
+import { linkTargets, SavedImageViewer, BookContext } from './ImageLinks.jsx'
+import { ChapterTab, RecapSheet } from './ChapterCast.jsx'
+import { buildEntities, buildMatcher, namesInDoc, textIndex, earlierNotes, entityId, blocksOf, pointIn } from './mentions.js'
+import { listImages, addImage } from '../services/bookImages.js'
+import { listInks, saveInk, removeInk, drawInk, fontSizeAt } from '../services/inks.js'
 import ReadaloudBar from './ReadaloudBar.jsx'
 import ListenView from './ListenView.jsx'
 import { createReadaloud, hasReadaloud } from './readaloud.js'
@@ -75,13 +84,33 @@ export default function Reader({ id }) {
   const [selection, setSelection] = useState(null)   // { index, range, doc, text }
   const paceRef = useRef(null)                       // misst dein Lesetempo
   const [lookup, setLookup] = useState(null)         // { text, lang } – Nachschlagen
-  const [reactFor, setReactFor] = useState(null)     // gerade erstellte Markierung (Reaktions-Leiste)
+  const marking = useRef(false)
+  const [reactFor, setReactFor] = useState(null)     // gerade erstellte Markierung (Feld bleibt kurz offen)
+  const [markInfo, setMarkInfo] = useState(null)     // „kam schon 12× vor“ bei Personen/Orten
+  // Personen & Orte: Texte des Buchs, frühere Bände, Bilder
+  const indexRef = useRef(null)
+  const [earlier, setEarlier] = useState({ books: [], highlights: [], images: [], index: {} })
+  const [images, setImages] = useState([])
+  const [entityOpen, setEntityOpen] = useState(null) // { id, limit }
+  const [bookImage, setBookImage] = useState(null)   // angetipptes Bild im Buch { image, url, saved }
+  const [mapsOpen, setMapsOpen] = useState(false)
+  const [recap, setRecap] = useState(null)           // „Was bisher geschah“ { limit, loc }
+  const [recapOffer, setRecapOffer] = useState(null) // nach einer Lesepause: wann zuletzt gelesen
+  const lastReadAt = useRef(null)
+  const nameCfis = useRef(new Map())                 // markierte Namen: cfi → Person/Ort
+  const placeRef = useRef(null)                      // Lesestand { index, range } (Spoiler-Grenze)
+  // Zeichnungen
+  const [drawing, setDrawing] = useState(false)
+  const inksRef = useRef([])
+  const inkRanges = useRef(new Map())                // Zeichnung → Stelle im Text (live)
+  const lastInk = useRef(null)
   const [hlSheet, setHlSheet] = useState(null)       // { h, note } – Markierung bearbeiten
   const [notebookTab, setNotebookTab] = useState('highlights')
   const annotationTapped = useRef(false)
   // Zurück nach einem Sprung (Link, Inhaltsverzeichnis, Suche …)
   const [canJumpBack, setCanJumpBack] = useState(false)
   const jumping = useRef(false)
+  const turnsSinceJump = useRef(9)
   const sync = useSyncState()
   const tracker = useRef(null)   // Lesezeit
   const [partner, setPartner] = useState(null)       // Buchpaar: passendes Hörbuch
@@ -162,6 +191,10 @@ export default function Reader({ id }) {
         const { draw, annotation, range } = e.detail
         if (annotation.kind === 'line') draw(drawBookmarkLine, { block: blockOf(range) })
         else if (annotation.kind === 'spicy') draw(drawBookmarkLine, { block: blockOf(range), color: '#e0457b', label: '🌶️'.repeat(annotation.level || 1) })
+        else if (annotation.kind === 'ink') {
+          inkRanges.current.set(annotation.ink.id, range)
+          draw(drawInk, { strokes: annotation.ink.strokes, range })
+        }
         else draw(Overlayer.highlight, { color: annotation.color })
       })
       // Kapitel geladen → seine Markierungen und die Lesezeichen-Linie einzeichnen
@@ -171,6 +204,10 @@ export default function Reader({ id }) {
         for (const bm of bookmarksRef.current)
           if ((bm.kind === 'line' || bm.kind === 'spicy') && view.resolveNavigation(bm.cfi)?.index === e.detail.index)
             view.addAnnotation({ value: bm.cfi, kind: bm.kind, level: bm.level })
+        for (const ink of inksRef.current)
+          if (view.resolveNavigation(ink.cfi)?.index === e.detail.index) view.addAnnotation({ value: ink.cfi, kind: 'ink', ink })
+        nameCfis.current.clear()
+        setTimeout(() => drawNamesRef.current?.(), 0)   // das Kapitel ist erst danach fertig
       })
       view.addEventListener('show-annotation', e => {
         const line = bookmarksRef.current.find(b => (b.kind === 'line' || b.kind === 'spicy') && b.cfi === e.detail.value)
@@ -180,6 +217,8 @@ export default function Reader({ id }) {
           return
         }
         const h = highlightsRef.current.find(x => x.cfi === e.detail.value)
+        const name = nameCfis.current.get(e.detail.value)
+        if (!h && name) { annotationTapped.current = true; openEntityRef.current?.(name); return }
         if (!h) return
         annotationTapped.current = true
         setHlSheet({ h })
@@ -192,6 +231,10 @@ export default function Reader({ id }) {
       const hls = await listHighlights(id)
       highlightsRef.current = hls
       setHighlights(hls)
+      inksRef.current = await listInks(id)
+      listImages(id).then(l => { if (alive) setImages(l) })
+      indexRef.current = textIndex(view.book)
+      earlierNotes(book).then(x => { if (alive) setEarlier({ ...x, index: {} }) }).catch(err => console.warn(err))
 
       view.addEventListener('relocate', e => {
         const d = e.detail
@@ -218,6 +261,13 @@ export default function Reader({ id }) {
           excerpt: range?.toString().trim().replace(/\s+/g, ' ').slice(0, 140) ?? '',
         }
         setLoc(next)
+        // Spoiler-Grenze: nach einem Sprung (Suche, Inhalt …) gilt noch die alte Stelle,
+        // bis man dort ein paar Seiten weiterliest
+        if (range && d.section?.current != null) {
+          if (jumping.current) turnsSinceJump.current = 0
+          else if (turnsSinceJump.current < 3) turnsSinceJump.current++
+          if (!placeRef.current || turnsSinceJump.current >= 3) placeRef.current = { index: d.section.current, range }
+        }
         // eigenes Lesetempo messen (nicht beim Vorlesen – da blättert der Ton)
         if (document.visibilityState === 'visible' && !raPlayingRef.current) {
           paceRef.current ??= paceTracker(id)
@@ -258,6 +308,9 @@ export default function Reader({ id }) {
       setHasAudio(hasReadaloud(view.book))
       setToc(view.book.toc ?? [])
       setReady(true)
+      // Ein paar Tage nicht gelesen → Rückblick anbieten
+      lastReadAt.current = progress?.updatedAt ?? null
+      if (progress?.updatedAt && Date.now() - progress.updatedAt > RECAP_AFTER && progress.fraction > 0.01 && progress.fraction < 0.98) setRecapOffer(progress.updatedAt)
 
       const o = await offerPromise
       if (!alive) { o?.release(); return }
@@ -288,6 +341,7 @@ export default function Reader({ id }) {
       view?.close()
       view?.remove()
       viewRef.current = null
+      indexRef.current = null; placeRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
@@ -303,13 +357,21 @@ export default function Reader({ id }) {
 
   // Statusleiste in Seitenfarbe
   useEffect(() => {
-    document.documentElement.style.setProperty('--status-bg', page.bg)
+    const root = document.documentElement, body = document.body
+    root.style.setProperty('--status-bg', page.bg)
+    // iPhone/iPad färben die Leiste mit Uhr und Akku nach dem Seitenhintergrund
+    // und dem Hell/Dunkel-Modus – beides muss zur Buchseite passen
+    const before = root.style.colorScheme
+    root.style.colorScheme = page.dark ? 'dark' : 'light'
+    body.style.background = page.bg
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', page.bg)
     return () => {
-      document.documentElement.style.removeProperty('--status-bg')
+      root.style.removeProperty('--status-bg')
+      root.style.colorScheme = before
+      body.style.background = ''
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())
     }
-  }, [page.bg])
+  }, [page.bg, page.dark, scheme])
 
   // ---- Tippen auf die Seite: links/rechts blättern, Mitte = Leisten ein/aus ----
   // Hintergrund-Geräusch: läuft nur, solange das Buch offen und sichtbar ist
@@ -333,6 +395,14 @@ export default function Reader({ id }) {
       const x = (rect?.left ?? 0) + e.clientX
       const y = (rect?.top ?? 0) + e.clientY
       const w = window.innerWidth, hgt = window.innerHeight
+      // Bild im Buch antippen → groß ansehen und speichern
+      const pic = e.target.closest?.('img, image') ?? e.target.closest?.('svg')?.querySelector('image')
+      const box = pic?.getBoundingClientRect()
+      if (box && box.width > 40 && box.height > 40) {
+        clearTimeout(tapTimer); lastTap = null
+        openPictureRef.current?.(doc, pic)
+        return
+      }
       // Blättern nur an den schmalen Rändern links/rechts (je 20 %) – die ganze
       // Mitte und die Streifen oben/unten blenden nur die Leisten ein/aus
       const edgeBand = y < hgt * 0.18 || y > hgt * 0.82
@@ -383,12 +453,13 @@ export default function Reader({ id }) {
         if (!sel || sel.isCollapsed || !text) { setSelection(s => s?.doc === doc ? null : s); return }
         const index = viewRef.current?.renderer.getContents().find(c => c.doc === doc)?.index
         if (index == null) return
-        setReactFor(null)
+        setReactFor(null); setMarkInfo(null)
         setSelection({ index, range: sel.getRangeAt(0).cloneRange(), doc, text })
       }, delay)
     }
     doc.addEventListener('selectionchange', () => {
-      setSelection(s => s?.doc === doc ? null : s)   // während des Ziehens ausblenden
+      // während des Ziehens ausblenden – aber nicht, wenn gerade markiert wird (Notizfeld bekommt den Fokus)
+      if (!marking.current) setSelection(s => s?.doc === doc ? null : s)
       showWhenStable(650)
     })
     doc.addEventListener('touchstart', () => { touching = true }, { passive: true })
@@ -419,10 +490,13 @@ export default function Reader({ id }) {
     if (!view || turning.current) return
     // Vor dem ersten bzw. nach dem letzten Kapitel gibt es nichts – foliate-js
     // würde sonst hängen bleiben.
-    if (!hasAdjacentSection(view, dir)) return
+    const index = adjacentSection(view, dir)
+    if (index == null) return
     turning.current = true
     wheelSum.current = 0
-    try { await (dir > 0 ? view.renderer.next() : view.renderer.prev()) }
+    // direkt zum Kapitel (nicht über prev/next: die scrollen beim Zurückfedern nur zum Anfang);
+    // zurück = ans Ende des vorigen Kapitels
+    try { await view.renderer.goTo({ index, anchor: dir > 0 ? () => 0 : () => 1 }) }
     catch (err) { console.warn(err) }
     finally { setTimeout(() => { turning.current = false }, 500) }
   }, [])
@@ -432,7 +506,7 @@ export default function Reader({ id }) {
     if (settingsRef.current.flow !== 'scrolled' || !view) return
     const at = edgeOf(view.renderer)
     const dir = e.deltaY > 0 ? 1 : e.deltaY < 0 ? -1 : 0
-    if (!dir || (dir > 0 && at !== 'end') || (dir < 0 && at !== 'start')) { wheelSum.current = 0; return }
+    if (!dir || !(dir > 0 ? at.end : at.start)) { wheelSum.current = 0; return }
     // erst nach einem deutlichen "Weiterdrücken" umschalten
     wheelSum.current += Math.abs(e.deltaY)
     clearTimeout(wheelTimer.current)
@@ -443,17 +517,18 @@ export default function Reader({ id }) {
   const onTouchStart = useCallback(e => {
     const view = viewRef.current
     if (settingsRef.current.flow !== 'scrolled' || !view) return
-    touch.current = { y: e.touches[0]?.screenY ?? 0, at: edgeOf(view.renderer) }
+    touch.current = e.touches.length > 1 ? null : { y: e.touches[0]?.screenY ?? 0, at: edgeOf(view.renderer) }
   }, [])
 
   const onTouchEnd = useCallback(e => {
     const view = viewRef.current, t = touch.current
     touch.current = null
     if (!t || !view || settingsRef.current.flow !== 'scrolled') return
+    if (e.view?.getSelection && !e.view.getSelection().isCollapsed) return   // beim Markieren nicht umschalten
     const dy = t.y - (e.changedTouches[0]?.screenY ?? t.y) // > 0: nach oben gewischt (weiterlesen)
     const at = edgeOf(view.renderer)
-    if (dy > 70 && t.at === 'end' && at === 'end') turnSection(1)
-    else if (dy < -70 && t.at === 'start' && at === 'start') turnSection(-1)
+    if (dy > 70 && t.at.end && at.end) turnSection(1)
+    else if (dy < -70 && t.at.start && at.start) turnSection(-1)
   }, [turnSection])
 
   // ---- Tastatur (Mac) ----
@@ -552,11 +627,13 @@ export default function Reader({ id }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categories, ready])
   // Abgleich hat Daten geändert → neu laden
-  useEffect(() => { if (ready) reloadHighlights() }, [sync.dataVersion]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ready) { reloadHighlights(); reloadInks(); reloadImages() } }, [sync.dataVersion]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function highlightSelection(cat) {
     const view = viewRef.current, s = selection
     if (!view || !s) return null
+    marking.current = true
+    setTimeout(() => { marking.current = false }, 500)
     const cfi = view.getCFI(s.index, s.range)
     const existing = highlightsRef.current.find(h => h.cfi === cfi)
     const h = existing
@@ -567,6 +644,7 @@ export default function Reader({ id }) {
       })
     s.doc.getSelection()?.removeAllRanges()
     setSelection(null)
+    setReactFor(h)   // Feld bleibt ohne Flackern offen
     const list = [...highlightsRef.current.filter(x => x.id !== h.id), h].sort((a, b) => (a.fraction ?? 0) - (b.fraction ?? 0))
     highlightsRef.current = list
     setHighlights(list)
@@ -574,13 +652,42 @@ export default function Reader({ id }) {
     return h
   }
   async function pickCategory(cat) {
+    if (reactFor) {   // schon markiert → nur die Kategorie ändern
+      const h = await updateHighlight(reactFor, { catId: cat.id })
+      replaceHighlight(h); describeMark(h); return h
+    }
+    const place = selection
     const h = await highlightSelection(cat)
-    if (h) setReactFor(h)
+    if (h) { setReactFor(h); describeMark(h, place) }
+    return h
   }
-  async function noteFromSelection() {
-    const cat = categoriesRef.current.find(c => c.id === 'other') ?? categoriesRef.current.at(-1)
-    const h = await highlightSelection(cat)
-    if (h) setHlSheet({ h, note: true })
+  const fallbackCat = () => categoriesRef.current.find(c => c.id === 'other') ?? categoriesRef.current.at(-1)
+  // Notiz oder Emoji ohne gewählte Kategorie → „Einfach markiert“
+  async function noteOnMark(note, target) {
+    const h = target ?? reactFor ?? (note ? await highlightSelection(fallbackCat()) : null)
+    if (h && (h.note ?? '') !== note) replaceHighlight(await updateHighlight(h, { note }))
+  }
+  // Person/Ort markiert: kam der Name schon vor?
+  const markRun = useRef(0)
+  const markPlace = useRef(null)   // { id, index, range } der gerade gesetzten Markierung
+  async function describeMark(h, place) {
+    const run = ++markRun.current
+    setMarkInfo(null)
+    if (place) markPlace.current = { id: h.id, index: place.index, range: place.range }
+    else if (markPlace.current?.id === h.id) place = markPlace.current
+    const cat = categoriesRef.current.find(c => c.id === h.catId)
+    const eid = entityId(h.catId, h.text)
+    if (!cat?.group || !indexRef.current) return
+    const entity = buildEntities([...highlightsRef.current.filter(x => x.id !== h.id), ...earlier.highlights, h], categoriesRef.current).get(eid)
+    if (!entity) return
+    const limit = place ? limitOf({ index: place.index, range: place.range }, true) : readLimit()
+    const old = earlier.highlights.find(x => entityId(x.catId, x.text) === eid)
+    const found = await indexRef.current.find(entity, limit, () => run === markRun.current).catch(() => null)
+    if (!found || run !== markRun.current) return
+    const n = found.reduce((k, c) => k + c.items.length, 0)
+    setMarkInfo({ id: eid, text: n ? `${entity.label} kam schon ${n}× vor, zuerst: ${found[0].label}`
+      : old ? `${entity.label} kennst du aus „${old.fromBook.title}“`
+      : `${entity.label} ist neu – kommt hier zum ersten Mal vor` })
   }
   function replaceHighlight(h) {
     const list = highlightsRef.current.map(x => x.id === h.id ? h : x)
@@ -590,12 +697,15 @@ export default function Reader({ id }) {
     setReactFor(r => r?.id === h.id ? h : r)
   }
   async function react(key) {
-    const h = reactFor
+    const h = reactFor ?? await pickCategory(fallbackCat())
     if (!h) return
     replaceHighlight(await updateHighlight(h, { reaction: h.reaction === key ? '' : key }))
   }
-  async function deleteHl(h) {
-    if (!confirm('Markierung löschen?')) return
+  async function deleteHl(h, sure) {
+    if (!sure && !confirm('Markierung löschen?')) return
+    // Andere Namen und Beziehungen an die nächste Markierung derselben Person weitergeben
+    const heir = (h.aliases?.length || h.relations?.length) && highlightsRef.current.find(x => x.id !== h.id && entityId(x.catId, x.text) === entityId(h.catId, h.text))
+    if (heir) replaceHighlight(await updateHighlight(heir, { aliases: [...new Set([...(heir.aliases ?? []), ...(h.aliases ?? [])])], relations: [...(heir.relations ?? []), ...(h.relations ?? [])] }))
     await removeHighlight(h)
     viewRef.current?.deleteAnnotation({ value: h.cfi })
     const list = highlightsRef.current.filter(x => x.id !== h.id)
@@ -607,6 +717,169 @@ export default function Reader({ id }) {
     searchState.current = { query: text.trim(), results: [], autoRun: true }
     setHlSheet(null)
     setPanel('search')
+  }
+
+  // ---- Personen & Orte ----
+  const entities = useMemo(() => buildEntities([...highlights, ...earlier.highlights], categories), [highlights, earlier, categories])
+  const entitiesRef = useRef(entities)
+  entitiesRef.current = entities
+  const allImages = useMemo(() => [...images, ...earlier.images], [images, earlier])
+  const maps = useMemo(() => allImages.filter(i => i.kind === 'map'), [allImages])
+  const targets = useMemo(() => linkTargets(highlights, categories), [highlights, categories])
+  const reloadImages = () => listImages(id).then(setImages)
+
+  // Namen im aktuellen Kapitel in der Farbe ihrer Kategorie markieren
+  const drawRun = useRef(0)
+  const drawNamesRef = useRef(null)
+  drawNamesRef.current = async () => {
+    const view = viewRef.current
+    const run = ++drawRun.current
+    const content = view?.renderer?.getContents?.()[0]
+    if (!content) return
+    for (const cfi of nameCfis.current.keys()) if (!highlightsRef.current.some(h => h.cfi === cfi)) view.deleteAnnotation({ value: cfi })
+    nameCfis.current.clear()
+    if (settingsRef.current.nameMarks === false || !entitiesRef.current.size) return
+    const { doc, index } = content
+    const marked = new Set(highlightsRef.current.map(h => h.cfi))
+    const names = namesInDoc(doc, buildMatcher(entitiesRef.current.values()))
+    for (const [i, { id: eid, range }] of names.entries()) {
+      if (i % 40 === 39) await new Promise(res => setTimeout(res, 0))   // Seite bleibt flüssig
+      if (run !== drawRun.current || !viewRef.current) return
+      let cfi
+      try { cfi = view.getCFI(index, range) } catch { continue }
+      if (marked.has(cfi)) continue
+      nameCfis.current.set(cfi, eid)
+      view.addAnnotation({ value: cfi, kind: 'name', color: colorOf(entitiesRef.current.get(eid)?.cat.color).mark })
+    }
+  }
+  const nameKey = [...entities.values()].map(e => `${e.id}|${[...e.names].join(',')}|${e.cat.color}`).sort().join(';')
+  useEffect(() => { if (ready) drawNamesRef.current() }, [nameKey, settings.nameMarks, ready])
+
+  // Bis wohin darf die Übersicht zeigen? (Ende der sichtbaren Seite)
+  function limitOf(place, atStart) {
+    if (!place) return null
+    const { index, range } = place
+    const root = range.startContainer.ownerDocument ?? range.startContainer
+    const p = pointIn(blocksOf(root), ...(atStart ? [range.startContainer, range.startOffset] : [range.endContainer, range.endOffset]))
+    return { index, ...p }
+  }
+  const readLimit = () => limitOf(placeRef.current) ?? { index: 0, block: 0, offset: 0 }
+  const openEntityRef = useRef(null)
+  openEntityRef.current = eid => {
+    setHlSheet(null); setPanel(null); setReactFor(null); setMarkInfo(null)
+    setEntityOpen({ id: eid, limit: readLimit() })
+  }
+  const openEntityFor = (catId, text) => openEntityRef.current(entityId(catId, text))
+  const entity = entityOpen && entities.get(entityOpen.id)
+  const entityList = useMemo(() => [...entities.values()], [entities])
+  function openRecap() {
+    setPanel(null); setRecapOffer(null); setSelection(null); setReactFor(null)
+    setRecap({ limit: limitOf(placeRef.current, true) ?? { index: 0, block: 0, offset: 0 }, loc })
+  }
+  const bookContext = {
+    here: () => ({ cfi: loc?.startCfi ?? loc?.cfi, chapter: loc?.chapter ?? '' }),
+    goTo: cfi => { setMapsOpen(false); setBookImage(null); setEntityOpen(null); goTo(cfi) },
+    openEntity: (catId, name) => { setMapsOpen(false); setBookImage(null); openEntityFor(catId, name) },
+  }
+
+  // ---- Bilder aus dem Buch ----
+  const openPictureRef = useRef(null)
+  openPictureRef.current = async (doc, el) => {
+    try {
+      const src = el.currentSrc || el.src || el.getAttribute('href') || el.getAttributeNS('http://www.w3.org/1999/xlink', 'href')
+      const blob = await (await fetch(new URL(src, doc.baseURI))).blob()
+      const caption = el.closest('figure')?.querySelector('figcaption')?.textContent || el.getAttribute('alt') || el.getAttribute('title') || ''
+      const index = viewRef.current.renderer.getContents()[0].index
+      const range = doc.createRange(); range.selectNode(el)
+      const cfi = viewRef.current.getCFI(index, range)
+      const name = caption.trim().replace(/\s+/g, ' ').slice(0, 80) || loc?.chapter || 'Bild'
+      setBookImage({ image: { name, blob, from: { cfi, chapter: loc?.chapter ?? '' } }, url: URL.createObjectURL(blob),
+        saved: images.find(i => i.from?.cfi === cfi) ?? null })
+    } catch (err) { console.warn('Bild konnte nicht geöffnet werden', err) }
+  }
+  function closePicture() { URL.revokeObjectURL(bookImage?.url); setBookImage(null) }
+  async function savePicture(kind) {
+    const { name, blob, from } = bookImage.image
+    const saved = await addImage(id, new File([blob], name, { type: blob.type }), { name, from, ...(kind ? { kind } : {}) })
+    setBookImage(b => b && { ...b, saved })
+    reloadImages()
+  }
+  // ---- Zeichnen ----
+  const undoStack = useRef([])
+  const showInk = ink => viewRef.current?.addAnnotation({ value: ink.cfi, kind: 'ink', ink })
+  async function addStroke(pts, style) {
+    const view = viewRef.current
+    const content = view?.renderer.getContents()[0]
+    if (!content) return
+    const { doc, index } = content
+    const f = doc.defaultView.frameElement.getBoundingClientRect()
+    const xs = pts.filter((_, i) => i % 2 === 0).map(x => x - f.left), ys = pts.filter((_, i) => i % 2).map(y => y - f.top)
+    const mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2
+    // Kurz danach in der Nähe weitergezeichnet (z. B. Handschrift) → gehört zusammen
+    const last = lastInk.current
+    let ink = last && last.index === index && Date.now() - last.t < 2000 && Math.hypot(mx - last.x, my - last.y) < 160
+      ? inksRef.current.find(i => i.id === last.id) : null
+    let range = ink && inkRanges.current.get(ink.id)
+    if (!range?.getClientRects()[0]) {
+      range = charNear(doc, mx, my) ?? firstChar(view.lastLocation?.range)
+      if (!range) return
+      const cfi = view.getCFI(index, range)
+      ink = inksRef.current.find(i => i.cfi === cfi) ?? { bookId: id, cfi, strokes: [] }
+    }
+    const r = range.getClientRects()[0], fs = fontSizeAt(range)
+    const round = v => Math.round(v * 100) / 100
+    const p = xs.flatMap((x, i) => [round((x - r.left) / fs), round((ys[i] - r.top) / fs)])
+    const saved = await saveInk({ ...ink, strokes: [...ink.strokes, { c: style.c, w: round(style.w / fs), ...(style.m ? { m: true } : {}), p }] })
+    inksRef.current = [...inksRef.current.filter(i => i.id !== saved.id), saved]
+    lastInk.current = { id: saved.id, index, t: Date.now(), x: mx, y: my }
+    undoStack.current.push(saved.id)
+    await showInk(saved)
+  }
+  async function setStrokes(ink, strokes) {
+    if (strokes.length) {
+      const next = { ...ink, strokes }
+      inksRef.current = inksRef.current.map(i => i.id === ink.id ? next : i)
+      showInk(next)
+      const saved = await saveInk(next)
+      inksRef.current = inksRef.current.map(i => i.id === saved.id && i.strokes === strokes ? saved : i)
+    } else {
+      inksRef.current = inksRef.current.filter(i => i.id !== ink.id)
+      viewRef.current?.deleteAnnotation({ value: ink.cfi })
+      await removeInk(ink)
+    }
+  }
+  function undoStroke() {
+    for (let last = undoStack.current.pop(); last; last = undoStack.current.pop()) {
+      const ink = inksRef.current.find(i => i.id === last)
+      if (ink) { setStrokes(ink, ink.strokes.slice(0, -1)); return }
+    }
+  }
+  function eraseAt(x, y) {
+    const doc = viewRef.current?.renderer.getContents()[0]?.doc
+    if (!doc) return
+    const f = doc.defaultView.frameElement.getBoundingClientRect()
+    for (const ink of inksRef.current) {
+      const range = inkRanges.current.get(ink.id)
+      if (range?.startContainer.ownerDocument !== doc) continue
+      const r = range.getClientRects()[0]
+      if (!r) continue
+      const fs = fontSizeAt(range), px = (x - f.left - r.left) / fs, py = (y - f.top - r.top) / fs
+      const near = s => s.p.some((_, i) => i % 2 === 0 && Math.hypot(s.p[i] - px, s.p[i + 1] - py) < 0.6 + s.w / 2)
+      const rest = ink.strokes.filter(s => !near(s))
+      if (rest.length < ink.strokes.length) setStrokes(ink, rest)
+    }
+  }
+  function turnPage(dir) {
+    const r = viewRef.current?.renderer
+    lastInk.current = null
+    if (dir > 0) r?.next(); else r?.prev()
+  }
+  async function reloadInks() {
+    const fresh = await listInks(id)
+    for (const i of inksRef.current) if (!fresh.some(f => f.id === i.id)) viewRef.current?.deleteAnnotation({ value: i.cfi })
+    const old = new Map(inksRef.current.map(i => [i.id, i.updatedAt]))
+    inksRef.current = fresh
+    for (const i of fresh) if (old.get(i.id) !== i.updatedAt) showInk(i)
   }
 
   // Spicy-Stelle (nur in privaten Büchern): Linie in Pink mit Chilis, beliebig viele
@@ -855,6 +1128,7 @@ export default function Reader({ id }) {
   const closePanel = useCallback(() => setPanel(null), [])
 
   return (
+    <BookContext.Provider value={bookContext}>
     <div className={`reader ${chrome ? 'chrome-visible' : 'chrome-hidden'}`}
       data-theme={page.dark ? 'dark' : 'light'}
       style={settings.theme === 'scheme' ? undefined : schemeVars(schemeFromPage(page, scheme))}>
@@ -881,6 +1155,10 @@ export default function Reader({ id }) {
         <button className="icon-btn" onClick={() => { setNotebookTab('highlights'); setPanel('notebook') }} aria-label="Notizbuch: Markierungen, Lesezeichen, Bilder" title="Notizbuch">
           <Icon name="notebook" />
         </button>
+        {maps.length > 0 && (
+          <button className="icon-btn" onClick={() => setMapsOpen(true)} aria-label="Karten" title="Karten"><Icon name="map" /></button>
+        )}
+        <button className="icon-btn" onClick={() => { setPanel(null); setChrome(false); setDrawing(true) }} disabled={!ready} aria-label="Zeichnen" title="Auf der Seite zeichnen"><Icon name="pen" /></button>
         <button className="icon-btn" onClick={() => setPanel('settings')} aria-label="Darstellung"><Icon name="text" /></button>
       </header>
 
@@ -896,23 +1174,22 @@ export default function Reader({ id }) {
         </div>
       )}
 
-      {selection && !panel && !lookup && (
-        <SelectionBar text={selection.text} categories={categories} onPick={pickCategory} onNote={noteFromSelection} onBookmark={() => setLineBookmark()}
-          onLookup={() => setLookup({
+      {(selection || reactFor) && !panel && !lookup && !hlSheet && !entity && (
+        <MarkPanel categories={categories} highlight={selection ? null : reactFor}
+          text={selection?.text} onPick={pickCategory} onReact={react} onNote={noteOnMark} onNoteOpen={() => reactFor ?? pickCategory(fallbackCat())}
+          info={!selection ? markInfo?.text : null} onInfo={() => openEntityRef.current(markInfo.id)}
+          onBookmark={() => setLineBookmark()}
+          onLookup={selection ? () => setLookup({
             text: selection.text,
             lang: selection.doc.documentElement.lang || [].concat(viewRef.current?.book?.metadata?.language ?? [])[0],
             context: selection.range.startContainer.parentElement?.closest('p, li, blockquote, div')?.textContent ?? '',
-          })}
+          }) : undefined}
           onSpicy={meta?.private ? setSpicyBookmark : undefined}
-          onCancel={() => { selection.doc.getSelection()?.removeAllRanges(); setSelection(null) }} />
-      )}
-      {reactFor && !selection && !panel && !hlSheet && (
-        <ReactBar highlight={reactFor} category={categories.find(c => c.id === reactFor.catId)}
-          onReact={react} onOpen={() => { setHlSheet({ h: reactFor, note: true }); setReactFor(null) }}
-          onClose={() => setReactFor(null)} />
+          onRemove={async () => { const h = reactFor; setReactFor(null); setMarkInfo(null); await deleteHl(h, true) }}
+          onDone={() => { selection?.doc.getSelection()?.removeAllRanges(); setSelection(null); setReactFor(null); setMarkInfo(null) }} />
       )}
 
-      {meta && !offer && needsLink(meta) && hc.user && !hcLink && (
+      {meta && !offer && needsLink(meta) && hc.user && !hcLink && !recapOffer && (
         <HardcoverLinkBanner onLink={() => setHcLink(true)}
           onSkip={async () => setMeta({ ...meta, hardcover: await linkBook(id, null) })} />
       )}
@@ -934,9 +1211,24 @@ export default function Reader({ id }) {
         </div>
       )}
 
+      {recapOffer && !offer && !pairOffer && !selection && !reactFor && (
+        <div className="sync-offer" role="status">
+          <p><strong>Was bisher geschah?</strong><span className="muted">Zuletzt gelesen {timeAgo(recapOffer)}</span></p>
+          <div className="sync-offer-actions">
+            <button className="btn" onClick={() => setRecapOffer(null)}>Nicht nötig</button>
+            <button className="btn btn-primary" onClick={openRecap}>Rückblick</button>
+          </div>
+        </div>
+      )}
+
       {offer && <SyncOffer offer={offer} onJump={() => answerOffer(true)} onStay={() => answerOffer(false)} />}
 
-      {settings.flow === 'scrolled' && edge === 'end' && (
+      {settings.flow === 'scrolled' && chrome && (edge === 'start' || edge === 'both') && (
+        <button className="section-continue section-back" onClick={() => turnSection(-1)}>
+          Voriges Kapitel
+        </button>
+      )}
+      {settings.flow === 'scrolled' && (edge === 'end' || edge === 'both') && (
         <button className="section-continue" onClick={() => turnSection(1)}>
           Weiterziehen oder tippen für das nächste Kapitel
         </button>
@@ -990,15 +1282,41 @@ export default function Reader({ id }) {
       {panel === 'notebook' && (
         <NotebookPanel bookId={id} tab={notebookTab} highlights={highlights} categories={categories} bookmarks={bookmarks}
           onSelect={goTo} onDeleteBookmark={removeBookmark} onClose={closePanel}
-          onOpenHighlight={h => { setPanel(null); setHlSheet({ h }) }} onSearch={searchFor} />
+          onOpenHighlight={h => { setPanel(null); setHlSheet({ h }) }} onSearch={searchFor}
+          onEntity={openEntityFor} onImages={reloadImages}
+          chapter={indexRef.current && <ChapterTab index={indexRef.current} entities={entityList} limit={readLimit()} here={viewRef.current?.renderer?.getContents?.()[0]?.index}
+            images={allImages} onEntity={eid => openEntityRef.current(eid)} onRecap={openRecap} />} />
       )}
       {hlSheet && (
         <HighlightSheet key={hlSheet.h.id} highlight={hlSheet.h} categories={categories} autoFocusNote={hlSheet.note}
-          onChange={replaceHighlight} onDelete={deleteHl} onSearch={searchFor} onClose={() => setHlSheet(null)} />
+          onChange={replaceHighlight} onDelete={deleteHl} onSearch={searchFor} onEntity={openEntityFor} onClose={() => setHlSheet(null)} />
+      )}
+      {entity && meta && indexRef.current && (
+        <EntitySheet key={entity.id} entity={entity} book={meta} index={{ find: indexRef.current.find, cfiOf: (_, it) => indexRef.current.cfiOf(viewRef.current, it) }}
+          limit={entityOpen.limit} earlier={earlier} images={allImages} targets={targets} entities={entityList} onOpen={eid => openEntityRef.current(eid)}
+          onGoTo={cfi => { setEntityOpen(null); goTo(cfi) }} onImages={reloadImages}
+          onChanged={h => { if (h.bookId === id) replaceHighlight(h); else earlierNotes(meta).then(x => setEarlier(e => ({ ...x, index: e.index }))) }}
+          onClose={() => setEntityOpen(null)} />
+      )}
+      {bookImage && (bookImage.saved ? (
+        <SavedImageViewer image={bookImage.saved} url={bookImage.url} targets={targets} onClose={closePicture}
+          onChanged={n => { if (n) setBookImage(b => b && { ...b, saved: n }); else closePicture(); reloadImages() }} />
+      ) : <ImageViewer image={bookImage.image} url={bookImage.url} onClose={closePicture} onSave={savePicture} />)}
+      {recap && indexRef.current && (
+        <RecapSheet index={indexRef.current} entities={entityList} limit={recap.limit} loc={recap.loc} since={lastReadAt.current} highlights={highlights} categories={categories} images={allImages}
+          onEntity={eid => { setRecap(null); openEntityRef.current(eid) }} onGoTo={cfi => { setRecap(null); goTo(cfi) }} onClose={() => setRecap(null)} />
+      )}
+      {mapsOpen && maps.length > 0 && (
+        <MapViewer maps={maps} targets={targets} onChanged={reloadImages} onClose={() => setMapsOpen(false)}
+          onGoTo={cfi => { setMapsOpen(false); goTo(cfi) }} />
+      )}
+      {drawing && (
+        <InkLayer dark={page.dark} onStroke={addStroke} onErase={eraseAt} onUndo={undoStroke} onTurn={turnPage} onDone={() => { setDrawing(false); lastInk.current = null }} />
       )}
       {panel === 'settings' && <SettingsPanel onClose={closePanel} />}
       {lookup && <LookupSheet text={lookup.text} lang={lookup.lang} context={lookup.context} bookId={id} bookTitle={meta?.title ?? ''} onClose={() => setLookup(null)} />}
     </div>
+    </BookContext.Provider>
   )
 }
 
@@ -1029,6 +1347,28 @@ function onScreen(el) {
 
 // ---- Lesezeichen-Linie zeichnen ----
 // Absatz (Block), in dem die Markierung liegt – für die Breite der Linie
+// Das Zeichen im Text, das einem Punkt am nächsten liegt – daran hängt eine Zeichnung
+function charNear(doc, x, y) {
+  try {
+    const p = doc.caretPositionFromPoint?.(x, y)
+    const c = p ? { node: p.offsetNode, offset: p.offset } : (r => r && { node: r.startContainer, offset: r.startOffset })(doc.caretRangeFromPoint?.(x, y))
+    return c?.node.nodeType === 3 ? charAt(c.node, c.offset) : null
+  } catch { return null }
+}
+function charAt(node, offset) {
+  let i = Math.min(offset, node.data.length - 1)
+  while (i > 0 && /\s/.test(node.data[i])) i--
+  const r = node.ownerDocument.createRange()
+  r.setStart(node, Math.max(0, i)); r.setEnd(node, Math.max(0, i) + 1)
+  return r.getClientRects().length && r.getBoundingClientRect().width ? r : null
+}
+function firstChar(range) {
+  if (!range) return null
+  const w = range.startContainer.ownerDocument.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT)
+  for (let n = w.currentNode.nodeType === 3 ? w.currentNode : w.nextNode(); n; n = w.nextNode())
+    if (n.data.trim() && range.intersectsNode(n)) { const c = charAt(n, n === range.startContainer ? range.startOffset : 0); if (c) return c }
+  return null
+}
 function blockOf(range) {
   try { return range.startContainer.parentElement?.closest('p, li, blockquote, div, h1, h2, h3, h4, h5, h6, td') ?? null } catch { return null }
 }
@@ -1078,32 +1418,32 @@ function contextOf(range) {
   } catch { return null }
 }
 
-// Im Scroll-Modus: Steht man am Anfang oder Ende des aktuellen Kapitels?
-// (Ein Kapitel, das ganz auf den Bildschirm passt, zählt als beides → 'end')
+// Im Scroll-Modus: Steht man am Anfang und/oder Ende des aktuellen Kapitels?
+// (Ein Kapitel, das ganz auf den Bildschirm passt, ist beides.)
 function edgeOf(renderer) {
-  if (!renderer?.scrolled) return null
-  const { start, end, viewSize } = renderer
-  if (viewSize - end <= 4) return 'end'
-  if (start <= 1) return 'start'
+  if (!renderer?.scrolled) return {}
+  return { start: renderer.atScrollStart, end: renderer.viewSize - renderer.end <= 4 }
+}
+
+// Voriges (dir -1) bzw. nächstes (dir 1) Kapitel; null = gibt es nicht
+function adjacentSection(view, dir) {
+  const sections = view.book?.sections ?? []
+  const current = view.renderer?.getContents?.()[0]?.index ?? view.lastLocation?.section?.current
+  if (current == null) return null
+  for (let i = current + dir; i >= 0 && i < sections.length; i += dir)
+    if (sections[i]?.linear !== 'no') return i
   return null
 }
 
-// Gibt es vor (dir -1) bzw. nach (dir 1) dem aktuellen Kapitel noch eins?
-function hasAdjacentSection(view, dir) {
-  const sections = view.book?.sections ?? []
-  const current = view.lastLocation?.section?.current
-  if (current == null) return false
-  for (let i = current + dir; i >= 0 && i < sections.length; i += dir)
-    if (sections[i]?.linear !== 'no') return true
-  return false
-}
-
+// → 'start', 'end', 'both' oder null (nur wo es wirklich weitergeht)
 function scrollEdge(view) {
   const at = edgeOf(view.renderer)
-  // nach dem letzten Kapitel gibt es nichts mehr
-  if (at === 'end' && !hasAdjacentSection(view, 1)) return null
-  return at
+  const start = at.start && adjacentSection(view, -1) != null
+  const end = at.end && adjacentSection(view, 1) != null
+  return start && end ? 'both' : start ? 'start' : end ? 'end' : null
 }
+
+const RECAP_AFTER = 3 * 86_400_000   // ab 3 Tagen Pause „Was bisher geschah“ anbieten
 
 function applySettings(view, s, page) {
   const r = view.renderer

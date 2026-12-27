@@ -39,8 +39,6 @@ export default function StatsScreen() {
   const s = priv.unlocked ? stats : {
     ...stats,
     sessions: stats.sessions.filter(x => !isPrivate(x)),
-    bookTotals: stats.bookTotals.filter(b => !isPrivate(b)),
-    topBooks: stats.topBooks.filter(b => !isPrivate(b)),
   }
   useEffect(() => { refreshReadingDays() }, [])
   // Lesetage von Hardcover sind geschätzt: „ca.“ davor, und keine Uhrzeiten
@@ -78,7 +76,6 @@ export default function StatsScreen() {
 
       <MonthCovers sessions={s.sessions} days={s.days} goalSec={goalSec} />
       <WeekChart days={s.days} goalSec={goalSec} />
-      <BookHistory sessions={qualifying(s.sessions, goalSec)} allSessions={s.sessions} totals={s.bookTotals} goalSec={goalSec} />
       <VocabCard />
 
       <details className="stats-card stats-more">
@@ -303,51 +300,6 @@ function WeekTimeline({ sessions }) {
           {books.length > 6 && <li><i className="sw" style={{ background: 'var(--muted)' }} /><span className="tl-title">Andere</span><span className="muted">{duration(books.slice(6).reduce((n, b) => n + b.sec, 0))}</span></li>}
         </ul>
       ) : null}
-    </section>
-  )
-}
-
-// ---- Bücher-Verlauf: wann welches Buch gelesen wurde ----
-function BookHistory({ sessions, allSessions, totals, goalSec }) {
-  const { resolve } = useBookGroups()
-  const [all, setAll] = useState(false)
-  const allTitles = useMemo(() => new Set(allSessions.map(x => x.t)), [allSessions])
-  const list = useMemo(() => {
-    const m = new Map()
-    for (const x of sessions) {
-      const t = x.t || 'Buch'
-      const o = m.get(t) ?? { title: t, id: x.b, first: x.s, last: x.e, days: new Set(), kind: new Set(), sesSec: 0, est: false }
-      o.first = Math.min(o.first, x.s); o.last = Math.max(o.last, x.e); o.sesSec += (x.e - x.s) / 1000
-      o.days.add(dayKey(new Date(x.s))); o.kind.add(x.k); o.est ||= !!x.est
-      m.set(t, o)
-    }
-    // Bücher mit Gesamtzeit, aber (noch) ohne Zeiträume auch zeigen – nur, wenn es mehr war als kurzes Reintippen
-    for (const b of totals) if (!m.has(b.title) && total(b) >= goalSec && !allTitles.has(b.title)) m.set(b.title, { title: b.title, first: null, last: null, days: new Set(), kind: new Set([b.type === 'audiobook' ? 'listen' : 'read']) })
-    return [...m.values()]
-      .map(o => ({ ...o, sec: Math.max(o.sesSec ?? 0, (() => { const t = totals.find(b => b.title === o.title); return t ? total(t) : 0 })()) }))
-      .sort((a, b) => (b.last ?? 0) - (a.last ?? 0) || b.sec - a.sec)
-  }, [sessions, totals, allTitles, goalSec])
-  if (!list.length) return null
-  const fmt = t => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })
-  const max = Math.max(...list.map(b => b.sec), 1)
-  return (
-    <section className="stats-card">
-      <h2>Bücher</h2>
-      <ol className="top-books">
-        {(all ? list : list.slice(0, 5)).map(b => (
-          <li key={b.title}>
-            <span className="top-book-cover"><Cover book={resolve({ b: b.id, t: b.title }).book} /></span>
-            <div className="top-book-info">
-              <span className="top-book-title">{b.title}</span>
-              <span className="muted small">
-                {b.est ? 'ca. ' : ''}{duration(b.sec)}{b.days.size ? ` an ${b.days.size} ${b.days.size === 1 ? 'Tag' : 'Tagen'} · zuletzt ${fmt(b.last)}` : ''}
-              </span>
-              <div className="top-book-bar"><span style={{ width: `${(b.sec / max) * 100}%` }} /></div>
-            </div>
-          </li>
-        ))}
-      </ol>
-      {list.length > 5 && <button className="btn small top-books-more" onClick={() => setAll(a => !a)}>{all ? 'Weniger anzeigen' : `Alle ${list.length} Bücher anzeigen`}</button>}
     </section>
   )
 }

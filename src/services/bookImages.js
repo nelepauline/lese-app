@@ -14,19 +14,23 @@ export async function shrinkImage(blob, maxSide = 2000, quality = 0.85) {
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(bmp.width * scale)
     canvas.height = Math.round(bmp.height * scale)
-    canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height)
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height)   // durchsichtige Bilder: weiß statt schwarz
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height)
     return await new Promise(res => canvas.toBlob(b => res(b ?? blob), 'image/jpeg', quality))
   } catch {
     return blob
   }
 }
 
-export async function addImage(bookId, file) {
+// extra: { name, kind: 'map', links, from } – siehe db.js
+export async function addImage(bookId, file, extra = {}) {
   const now = Date.now()
   const img = {
     id: newId(), bookId,
     name: file.name?.replace(/\.[^.]+$/, '') || 'Bild',
-    blob: await shrinkImage(file),
+    ...extra,
+    blob: await shrinkImage(file, extra.kind === 'map' ? 3000 : 2000),
     createdAt: now, updatedAt: now,
   }
   await putImage(img)
@@ -34,8 +38,10 @@ export async function addImage(bookId, file) {
   return img
 }
 
-export async function renameImage(img, name) {
-  const next = { ...img, name: name.trim() || img.name, updatedAt: Date.now() }
+export const renameImage = (img, name) => updateImage(img, { name: name.trim() || img.name })
+export async function updateImage(img, changes) {
+  const { fromBook: _f, ...rest } = img
+  const next = { ...rest, ...changes, updatedAt: Date.now() }
   await putImage(next)
   scheduleSync(3000)
   return next
@@ -44,4 +50,13 @@ export async function renameImage(img, name) {
 export async function removeImage(img) {
   await deleteImage(img.id)
   noteDeleted(img.id)
+}
+
+// Womit ein Bild verknüpft ist: Personen/Orte über ihren Namen, alles andere über die Markierung
+export const isLinked = (img, catId, key) => (img.links ?? []).some(l => l.catId === catId && l.key === key)
+export function toggleLink(img, link) {
+  const links = img.links ?? []
+  return isLinked(img, link.catId, link.key)
+    ? links.filter(l => !(l.catId === link.catId && l.key === link.key))
+    : [...links, link]
 }

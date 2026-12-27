@@ -58,3 +58,23 @@ export function buildReadShelf(books, hcBooks, showPrivate) {
   }
   return { list, undated }
 }
+
+// Bibliothek: Bücher, die nur auf Hardcover stehen, als Einträge für „Lese ich“ und
+// „Gelesen“. Liegt das Buch schon in der App (auch privat), kommt es nicht doppelt –
+// Ausnahme: In der App noch nicht „gelesen“, auf Hardcover schon → steht bei „Gelesen“.
+export function hardcoverShelf(books, { read = [], now = [] }) {
+  const entry = (h, extra) => ({
+    id: `hc:${h.id}${extra.read ? '' : ':now'}`, type: 'epub', title: h.titles[0], author: h.author, image: h.image,
+    series: h.series ?? '', seriesIndex: h.seriesIndex ?? '', fromHardcover: true, fileStored: true, hcSlug: h.slug, ...extra,
+  })
+  const out = []
+  for (const h of now) if (!books.some(b => sameBook(b, h)))
+    out.push(entry(h, { hcFraction: h.fraction, page: h.page, pages: h.pages, lastOpenedAt: h.updatedAt, addedAt: h.updatedAt }))
+  for (const h of read) {
+    const mine = books.filter(b => sameBook(b, h))
+    if (mine.some(b => b.private || b.read)) continue
+    const at = Math.max(0, ...h.finished.map(dayToTime).filter(Boolean)) || undefined
+    out.push(entry(h, { read: true, readDate: at, lastOpenedAt: at ?? 1, addedAt: at ?? 1, localId: mine[0]?.id }))
+  }
+  return out
+}

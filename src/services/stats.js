@@ -4,6 +4,8 @@
 // und Hören). Über den Geräte-Abgleich schreibt jedes Gerät nur seinen eigenen
 // Eintrag – zusammengezählt wird beim Anzeigen. So gibt es keine Konflikte.
 import { useSyncExternalStore } from 'react'
+import { dayKey } from './days.js'
+import { withoutOverlap } from './overlap.js'
 
 const LOCAL_KEY = 'lese-app:stats'          // { days: { '2026-11-24': { read, listen } }, books: { bookId: { read, listen, title } },
                                             //   sessions: [{ s, e, b, t, k }] } – Zeiträume (Start/Ende in ms, Buch, Titel, lesen/hören)
@@ -28,9 +30,7 @@ let version = 0
 const emit = () => { version++; listeners.forEach(l => l()) }
 const subscribe = cb => { listeners.add(cb); return () => listeners.delete(cb) }
 
-// Lokales Datum als "JJJJ-MM-TT"
-export const dayKey = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export { dayKey }
 
 // ---- Zeit zählen ----
 let dirty = false
@@ -137,9 +137,11 @@ export const measuredDays = () => [local, ...Object.entries(remote).filter(([id]
 export const forgetRemoteStats = () => { remote = {}; save(REMOTE_KEY, remote); emit() }
 
 // ---- Auswertung ----
-function mergedDays() {
+// Alle Geräte; gleichzeitig Gelesenes zählt nur einmal
+const sources = () => withoutOverlap([{ id: 'local', days: local.days, sessions: local.sessions }, ...Object.entries(remote).map(([id, d]) => ({ id, days: d.days, sessions: d.sessions }))])
+function mergedDays(all) {
   const out = {}
-  for (const src of [local, ...Object.values(remote)]) {
+  for (const src of all) {
     for (const [k, d] of Object.entries(src.days ?? {})) {
       const o = out[k] ??= { read: 0, listen: 0 }
       o.read += d.read ?? 0
@@ -153,7 +155,8 @@ const total = d => (d?.read ?? 0) + (d?.listen ?? 0)
 const addDays = (date, n) => { const d = new Date(date); d.setDate(d.getDate() + n); return d }
 
 function computeStats() {
-  const days = mergedDays()
+  const devices = sources()
+  const days = mergedDays(devices)
   const goalSec = goal.minutes * 60
   const met = k => total(days[k]) >= goalSec
   const today = dayKey()
@@ -180,20 +183,8 @@ function computeStats() {
   const monday = addDays(now, -((now.getDay() + 6) % 7))
   const all = sumSince('')
 
-  // Bücher (dieses Gerät per bookId, andere Geräte per Titel zusammengeführt)
-  const books = {}
-  for (const b of Object.values(local.books)) {
-    const o = books[b.title] ??= { title: b.title, type: b.type, read: 0, listen: 0 }
-    o.read += b.read; o.listen += b.listen
-  }
-  for (const dev of Object.values(remote)) for (const b of Object.values(dev.books ?? {})) {
-    const o = books[b.title] ??= { title: b.title, type: b.type, read: 0, listen: 0 }
-    o.read += b.read ?? 0; o.listen += b.listen ?? 0
-  }
-  const topBooks = Object.values(books).sort((a, b) => total(b) - total(a)).slice(0, 5)
-
   // Zeiträume aller Geräte (nach Startzeit)
-  const sessions = [local, ...Object.values(remote)].flatMap(src => src.sessions ?? []).sort((a, b) => a.s - b.s)
+  const sessions = devices.flatMap(src => src.sessions ?? []).sort((a, b) => a.s - b.s)
 
   return {
     sessions, covers: remote.hc?.covers ?? {},
@@ -201,7 +192,7 @@ function computeStats() {
     streak, longest, metToday: met(today),
     week: sumSince(dayKey(monday)),
     month: sumSince(dayKey(new Date(now.getFullYear(), now.getMonth(), 1))),
-    all, topBooks, bookTotals: Object.values(books),
+    all,
     activeDays: Object.values(days).filter(v => total(v) > 0).length,
   }
 }

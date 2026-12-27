@@ -185,6 +185,11 @@ export async function searchBooks(q, perPage = 8) {
     image: d.image?.url ?? null,
     pages: d.pages ?? null,
     audioSeconds: d.audio_seconds ?? null,
+    isbns: d.isbns ?? [],
+    altTitles: d.alternative_titles ?? [],
+    seriesId: d.featured_series?.series?.id ?? null,
+    seriesName: d.featured_series?.series?.name ?? '',
+    seriesPos: d.featured_series_position ?? d.featured_series?.position ?? null,
     series: d.featured_series?.series?.name ? `${d.featured_series.series.name}${d.featured_series_position ? ` #${d.featured_series_position}` : ''}` : '',
   }))
 }
@@ -222,6 +227,39 @@ export async function readingState(userId, bookId) {
   }
 }
 
+// Alle Bände einer Reihe (mit Erscheinungsdatum)
+export const SERIES_QUERY = `query SeriesBooks($id: Int!) {
+    series_by_pk(id: $id) {
+      id name is_completed
+      book_series(where: {book: {canonical_id: {_is_null: true}}}, order_by: {position: asc}, limit: 100) {
+        position compilation
+        book { id title release_date release_year users_count compilation canonical_id }
+      }
+    }
+  }`
+export const seriesBooks = async id => (await gql(SERIES_QUERY, { id: Number(id) })).series_by_pk
+
+// Was du auf Hardcover gerade liest, mit Fortschritt
+export const READING_QUERY = `query ReadingNow($u: Int!) {
+    user_books(where: {user_id: {_eq: $u}, status_id: {_eq: 2}}, order_by: {id: desc}, limit: 50) {
+      id updated_at
+      edition { title pages image { url } }
+      book { id slug title pages image { url } contributions { contribution author { name } } featured_book_series { position series { name } } }
+      user_book_reads(where: {finished_at: {_is_null: true}}, order_by: {id: desc}, limit: 1) { started_at progress progress_pages }
+    }
+  }`
+export async function readingNow(userId) {
+  return ((await gql(READING_QUERY, { u: userId })).user_books ?? []).filter(ub => ub.book).map(ub => {
+    const r = ub.user_book_reads?.[0]
+    const pages = ub.edition?.pages ?? ub.book.pages ?? null
+    return {
+      ...bookInfo(ub.book, ub.edition), slug: ub.book.slug, pages, page: r?.progress_pages ?? null,
+      fraction: Math.min(1, r?.progress != null ? r.progress / 100 : r?.progress_pages && pages ? r.progress_pages / pages : 0),
+      updatedAt: Date.parse(`${ub.updated_at}Z`.replace(/(Z|[+-]\d\d:?\d\d)Z$/, '$1')) || 0,
+    }
+  }).filter(b => b.titles.length)
+}
+
 function bookInfo(book, edition) {
   const people = book.contributions ?? []
   const authors = people.filter(c => !c.contribution || /^author$/i.test(c.contribution))
@@ -231,6 +269,7 @@ function bookInfo(book, edition) {
     titles: [...new Set([edition?.title, book.title].filter(Boolean))],
     author: (authors.length ? authors : people.slice(0, 1)).map(c => c.author?.name).filter(Boolean).join(', '),
     image: edition?.image?.url ?? book.image?.url ?? null,
+    ...(book.featured_book_series?.series ? { series: book.featured_book_series.series.name, seriesIndex: String(book.featured_book_series.position ?? '') } : {}),
   }
 }
 
@@ -243,7 +282,7 @@ export const READ_BOOKS_QUERY = `query ReadBooks($u: Int!, $after: Int!) {
     ) {
       id status_id
       edition { title image { url } }
-      book { id title image { url } contributions { contribution author { name } } }
+      book { id title image { url } contributions { contribution author { name } } featured_book_series { position series { name } } }
       user_book_reads(where: {finished_at: {_is_null: false}}) { finished_at }
     }
   }`

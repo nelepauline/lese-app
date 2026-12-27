@@ -2,7 +2,7 @@
 // Position, Markierungen … aber ohne Datei), und dieselbe Geschichte wurde als
 // andere Datei (z. B. Storyteller-Version) noch einmal neu hinzugefügt.
 import { listBooks, getBook, getFile, getProgress, putProgress, storeDownload, deleteBook,
-  listHighlights, putHighlight, listBookmarks, addBookmark, listImages, putImage } from '../db/db.js'
+  listHighlights, putHighlight, listBookmarks, addBookmark, listImages, putImage, listInks, putInk } from '../db/db.js'
 import { isMissingFile } from './importer.js'
 import { partnerOf, pairBooks } from './pairing.js'
 import { noteBookRemoved, scheduleSync } from './sync/sync.js'
@@ -57,6 +57,8 @@ export async function mergeBooks(idA, idB) {
   for (const h of await listHighlights(source.id)) await putHighlight({ ...h, bookId: target.id, updatedAt: now })
   for (const m of await listBookmarks(source.id)) await addBookmark({ ...m, bookId: target.id })
   for (const i of await listImages(source.id)) await putImage({ ...i, bookId: target.id, updatedAt: now })
+
+  for (const i of await listInks(source.id)) await putInk({ ...i, bookId: target.id, updatedAt: now })
 
   // Hörbuch, das mit dem doppelten Buch verbunden war, übernehmen
   const partner = await partnerOf(source)

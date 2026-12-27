@@ -2,9 +2,11 @@
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../components/Icon.jsx'
 
-const MIN = 1, MAX = 6
+const MIN = 1, MAX = 10
 
-export default function ImageViewer({ image, url, onClose, onRename, onDelete }) {
+// onSave(kind): Bild aus dem Buch, noch nicht gespeichert → Knöpfe zum Speichern
+export default function ImageViewer({ image, url, onClose, onRename, onDelete, onSave, isMap, onToggleMap, onGoTo, picker, extra, overlay, onPoint, children }) {
+  const [linking, setLinking] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(image.name)
@@ -36,6 +38,23 @@ export default function ImageViewer({ image, url, onClose, onRename, onDelete })
     })
   }
 
+  // Zweimal tippen = näher heran bzw. zurück (Safari meldet am Touchscreen kein „dblclick“)
+  const tap = useRef({ t: 0 })
+  function onTap(e) {
+    if (onPoint) {
+      const r = e.currentTarget.firstElementChild.getBoundingClientRect()
+      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height
+      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) onPoint({ x, y })
+      return
+    }
+    const last = tap.current
+    tap.current = { t: e.timeStamp, x: e.clientX, y: e.clientY }
+    if (e.timeStamp - last.t < 350 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 40) {
+      tap.current = { t: 0 }
+      zoomTo(zoom > 1.5 ? 1 : 2.5, e.clientX, e.clientY)
+    }
+  }
+
   // Zwei-Finger-Zoom (Safari braucht dafür nicht-passive Listener)
   useEffect(() => {
     const el = box.current
@@ -50,11 +69,15 @@ export default function ImageViewer({ image, url, onClose, onRename, onDelete })
     }
     const end = e => { if (e.touches.length < 2) pinch.current = null }
     const gesture = e => e.preventDefault() // Safari: Seitenzoom verhindern
+    // Trackpad: zwei Finger auseinander (kommt als Strg + Mausrad an)
+    const wheel = e => { if (e.ctrlKey) { e.preventDefault(); zoomTo(zoomRef.current * Math.exp(-e.deltaY / 100), e.clientX, e.clientY) } }
+    el.addEventListener('wheel', wheel, { passive: false })
     el.addEventListener('touchstart', start, { passive: true })
     el.addEventListener('touchmove', move, { passive: false })
     el.addEventListener('touchend', end)
     el.addEventListener('gesturestart', gesture)
     return () => {
+      el.removeEventListener('wheel', wheel)
       el.removeEventListener('touchstart', start)
       el.removeEventListener('touchmove', move)
       el.removeEventListener('touchend', end)
@@ -66,7 +89,7 @@ export default function ImageViewer({ image, url, onClose, onRename, onDelete })
     <div className="img-viewer" role="dialog" aria-label={image.name}>
       <header className="img-viewer-bar">
         <button className="icon-btn" onClick={onClose} aria-label="Schließen"><Icon name="close" /></button>
-        {editing ? (
+        {!onRename ? <span className="img-viewer-name">{image.fromBook ? `${image.name} (${image.fromBook.title})` : image.name}</span> : editing ? (
           <form className="img-viewer-name" onSubmit={e => { e.preventDefault(); onRename(name); setEditing(false) }}>
             <input className="input" value={name} autoFocus onChange={e => setName(e.target.value)}
               onBlur={() => { onRename(name); setEditing(false) }} />
@@ -74,12 +97,30 @@ export default function ImageViewer({ image, url, onClose, onRename, onDelete })
         ) : (
           <button className="img-viewer-name" onClick={() => setEditing(true)} title="Umbenennen">{image.name}</button>
         )}
-        <button className="icon-btn" onClick={onDelete} aria-label="Bild löschen"><Icon name="trash" /></button>
+        {onDelete ? <button className="icon-btn" onClick={onDelete} aria-label="Bild löschen"><Icon name="trash" /></button> : <span className="img-viewer-gap" />}
       </header>
-      <div className="img-viewer-box" ref={box}
-        onDoubleClick={e => zoomTo(zoom > 1.5 ? 1 : 2.5, e.clientX, e.clientY)}>
-        <img src={url} alt={image.name} style={{ width: `${zoom * 100}%` }} draggable="false" />
+      <div className="img-viewer-box" ref={box} onClick={onTap}>
+        <div className={`img-canvas ${onPoint ? 'placing' : ''}`} style={{ width: `${zoom * 100}%` }}>
+          <img src={url} alt={image.name} draggable="false" />
+          {overlay}
+        </div>
       </div>
+      {linking && picker && <div className="img-viewer-links">{picker}</div>}
+      {children}
+      {onSave && (
+        <div className="img-viewer-actions">
+          <button className="btn" onClick={() => onSave()}>Bild speichern</button>
+          <button className="btn" onClick={() => onSave('map')}><Icon name="map" size={18} /> Als Karte speichern</button>
+        </div>
+      )}
+      {(onToggleMap || picker || onGoTo || extra) && (
+        <div className="img-viewer-actions">
+          {onToggleMap && <button className={`btn ${isMap ? 'active' : ''}`} aria-pressed={!!isMap} onClick={onToggleMap}><Icon name="map" size={18} /> {isMap ? 'Ist eine Karte ✓' : 'Als Karte merken'}</button>}
+          {picker && <button className={`btn ${linking ? 'active' : ''}`} aria-expanded={linking} onClick={() => setLinking(l => !l)}><Icon name="link" size={18} /> Zuordnen{image.links?.length ? ` (${image.links.length})` : ''}</button>}
+          {extra}
+          {onGoTo && <button className="btn" onClick={onGoTo}>Zur Stelle im Buch</button>}
+        </div>
+      )}
       <div className="img-viewer-zoom">
         <button className="icon-btn" onClick={() => zoomTo(zoom / 1.5)} disabled={zoom <= MIN} aria-label="Verkleinern">−</button>
         <span>{Math.round(zoom * 100)} %</span>

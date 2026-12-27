@@ -18,6 +18,7 @@ export const DEFAULTS = {
   margin: 'medium',      // 'small' | 'medium' | 'large'
   justify: true,         // Blocksatz
   flow: 'paginated',     // 'paginated' (Blättern) | 'scrolled' (Scrollen)
+  nameMarks: true,       // bekannte Personen/Orte im Text farbig markieren
   readaloudRate: 1,      // Vorlesen (Storyteller-Dateien): Geschwindigkeit
   readingLineHeight: 75, // Lese-Linie beim Scrollen: Höhe in % vom unteren Rand (75 = oberes Viertel)
   playbackRate: 1,       // Hörbuch-Geschwindigkeit

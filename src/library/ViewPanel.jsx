@@ -24,7 +24,7 @@ const APPEARANCES = [
   ['dark', 'Dunkel'],
 ]
 
-export default function ViewPanel({ view, onChange, sort, sorts, groups, groupSorts, woods, formats, onClose }) {
+export default function ViewPanel({ view, onChange, sort, sorts, groups, groupSorts, woods, formats, onReview, onClose }) {
   const s = useSettings()
   const systemDark = useSystemDark()
   const darkNow = s.appearance === 'dark' || (s.appearance === 'auto' && systemDark)
@@ -104,6 +104,8 @@ export default function ViewPanel({ view, onChange, sort, sorts, groups, groupSo
             <button key={key} className={view.groupBy === key ? 'active' : ''} onClick={() => onChange({ groupBy: key })}>{label}</button>
           ))}
         </div>
+
+        {onReview && <button className="btn" onClick={onReview}>Serien und Autor:innen mit Hardcover prüfen</button>}
 
         {view.groupBy !== 'none' && (
           <>

@@ -3,7 +3,7 @@
 import { openDB } from 'idb'
 
 const DB_NAME = 'lese-app'
-const DB_VERSION = 2
+const DB_VERSION = 3
 
 /*
   Tabellen ("Stores"):
@@ -14,7 +14,9 @@ const DB_VERSION = 2
   - bookmarks: Lesezeichen { id, bookId, cfi, label, excerpt, fraction, createdAt }
   - highlights: Markierungen { id, bookId, cfi, text, chapter, fraction, catId, reaction, note,
                 createdAt, updatedAt }                                          (ab Version 2)
-  - images:    eigene Bilder zum Buch, z. B. Karten { id, bookId, name, blob, createdAt, updatedAt }
+  - images:    Bilder zum Buch, z. B. Karten { id, bookId, name, blob, kind: 'map'?, links: [{ catId, key, label }],
+                from: { cfi, chapter }?, createdAt, updatedAt }
+  - inks:      Zeichnungen auf der Seite, siehe services/inks.js                  (ab Version 3)
 
   Buch-Typen:
   - 'epub'       normales E-Book
@@ -43,6 +45,7 @@ function db() {
         db.createObjectStore('highlights', { keyPath: 'id' }).createIndex('bookId', 'bookId')
         db.createObjectStore('images', { keyPath: 'id' }).createIndex('bookId', 'bookId')
       }
+      if (oldVersion < 3) db.createObjectStore('inks', { keyPath: 'id' }).createIndex('bookId', 'bookId')
     },
   })
   return dbPromise
@@ -81,7 +84,8 @@ export async function deleteBook(id) {
   const bms = await d.getAllKeysFromIndex('bookmarks', 'bookId', id)
   const hls = await d.getAllKeysFromIndex('highlights', 'bookId', id)
   const imgs = await d.getAllKeysFromIndex('images', 'bookId', id)
-  const tx = d.transaction(['books', 'files', 'covers', 'progress', 'bookmarks', 'highlights', 'images'], 'readwrite')
+  const inks = await d.getAllKeysFromIndex('inks', 'bookId', id)
+  const tx = d.transaction(['books', 'files', 'covers', 'progress', 'bookmarks', 'highlights', 'images', 'inks'], 'readwrite')
   tx.objectStore('books').delete(id)
   tx.objectStore('files').delete(id)
   tx.objectStore('covers').delete(id)
@@ -89,6 +93,7 @@ export async function deleteBook(id) {
   for (const key of bms) tx.objectStore('bookmarks').delete(key)
   for (const key of hls) tx.objectStore('highlights').delete(key)
   for (const key of imgs) tx.objectStore('images').delete(key)
+  for (const key of inks) tx.objectStore('inks').delete(key)
   await tx.done
 }
 
@@ -213,6 +218,17 @@ export async function putImage(img) {
 }
 export async function deleteImage(id) {
   return (await db()).delete('images', id)
+}
+
+// ---- Zeichnungen ----
+export async function listInks(bookId) {
+  return (await db()).getAllFromIndex('inks', 'bookId', bookId)
+}
+export async function putInk(ink) {
+  return (await db()).put('inks', ink)
+}
+export async function deleteInk(id) {
+  return (await db()).delete('inks', id)
 }
 
 // ---- Für die Datensicherung: ganze Tabellen lesen ----
