@@ -65,6 +65,7 @@ const SECTIONS = [
       ['Was bisher geschah', 'Nach drei Tagen Pause fragt die App beim Öffnen, ob du einen Rückblick möchtest: wer zuletzt dabei war, deine letzten Markierungen und die letzten Zeilen. Sonst: Notizbuch → „Kapitel“.'],
       ['Bilder aus dem Buch', 'Jedes Bild im Buch antippen: Es öffnet sich groß, mit zwei Fingern oder doppeltem Tippen kommst du näher heran. Behalten: „Bild speichern“ oder „Als Karte speichern“. Eigene Bilder: Notizbuch → „Bilder“.'],
       ['Bilder zuordnen', 'Beim gespeicherten Bild „Zuordnen“ und Person, Ort oder Lore antippen. Das Bild steht dann in der Übersicht und im Notizbuch direkt dabei.'],
+      ['Fanart zu einer Szene', 'Bild speichern, dann Notizbuch → „Bilder“ → „Bild hinzufügen“. Bild öffnen → „Kapitel“ und z. B. Kapitel 34 wählen. Es bleibt verdeckt, bis du das Kapitel gelesen hast. Danach zeigt die App es dir von selbst.'],
       ['Karten', 'Sobald ein Bild als Karte gespeichert ist, erscheint oben ein Karten-Symbol. Es öffnet alle Karten im Vollbild mit Zoom, auch die aus früheren Bänden.'],
       ['Stecknadeln', 'Karte öffnen → „Stecknadel“ → auf die Karte tippen und einen markierten Ort wählen oder selbst einen Namen schreiben. Die Stecknadel führt zur Textstelle.'],
       ['Zeichnen', 'Stift-Symbol oben: mit dem Apple Pencil (oder Finger) auf die Seite zeichnen. Stift, Textmarker, Radierer, Farben und Rückgängig. Mit Pencil blättert ein Wisch mit dem Finger. Die Zeichnung hängt am Wort und bleibt dort, wenn du die Schrift änderst.'],

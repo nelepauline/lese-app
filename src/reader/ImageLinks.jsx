@@ -66,6 +66,7 @@ export function SavedImageViewer({ image, images, url, targets, onChanged, onClo
   const pin = pins.find(p => p.id === active)
   const colorFor = p => colorOf(targets?.find(g => g.cat.id === p.link?.catId)?.cat.color ?? (p.link?.catId === 'places' ? 'sky' : 'rose')).chip
   const isMap = image.kind === 'map'
+  const [sceneOpen, setSceneOpen] = useState(false)
   const change = async p => onChanged(await p)
   return (
     <ImageViewer image={image} url={url} onClose={onClose}
@@ -77,10 +78,11 @@ export function SavedImageViewer({ image, images, url, targets, onChanged, onClo
       isMap={isMap}
       overlay={isMap && <PinDots pins={pins} active={active} draft={draft} colorFor={colorFor} onPick={p => { setActive(p.id); setDraft(null); setPlacing(false) }} />}
       onPoint={placing ? p => { setDraft(p); setActive(null) } : undefined}
-      extra={isMap && !readOnly && <button className={`btn ${placing ? 'active' : ''}`} aria-pressed={placing} onClick={() => { setPlacing(x => !x); setDraft(null); setActive(null) }}><Icon name="plus" size={18} /> Stecknadel</button>}
+      extra={!readOnly && <>{book?.chapters.length > 0 && <button className={`btn ${sceneOpen ? 'active' : ''}`} aria-expanded={sceneOpen} onClick={() => setSceneOpen(x => !x)}><Icon name="list" size={18} /> {image.scene ? image.scene.label : 'Kapitel'}</button>}{isMap && <button className={`btn ${placing ? 'active' : ''}`} aria-pressed={placing} onClick={() => { setPlacing(x => !x); setDraft(null); setActive(null) }}><Icon name="plus" size={18} /> Stecknadel</button>}</>}
       onToggleMap={readOnly ? undefined : () => change(updateImage(image, { kind: image.kind === 'map' ? '' : 'map' }))}
       onGoTo={onGoTo && image.from?.cfi && !readOnly ? () => onGoTo(image.from.cfi) : undefined}
       picker={readOnly || !targets ? undefined : <LinkPicker image={image} targets={targets} onToggle={t => change(updateImage(image, { links: toggleLink(image, t) }))} />}>
+      {sceneOpen && book && <ScenePicker image={image} chapters={book.chapters} onChange={scene => change(updateImage(image, { scene, sceneSeen: !!scene && !book.locked({ ...image, scene, sceneSeen: false }) }))} />}
       {(placing || pin) && (
         <div className="img-viewer-links">
           {placing && !draft && <p className="pin-hint">Tippe auf die Stelle der Karte, an die die Stecknadel soll.</p>}
@@ -95,6 +97,40 @@ export function SavedImageViewer({ image, images, url, targets, onChanged, onClo
       {images}
     </ImageViewer>
   )
+}
+
+// Zu welchem Kapitel gehört die Szene auf dem Bild? Vorher bleibt es verdeckt.
+function ScenePicker({ image, chapters, onChange }) {
+  const s = image.scene
+  const pick = (i, after) => {
+    const c = chapters[i]
+    onChange(c ? { index: c.index, next: chapters.find(x => x.index > c.index)?.index ?? null, label: c.label, pos: i, after } : null)
+  }
+  return (
+    <div className="img-viewer-links scene-picker">
+      <label>Szene aus
+        <select className="input" value={s?.pos ?? ''} onChange={e => pick(e.target.value === '' ? -1 : +e.target.value, s?.after ?? true)}>
+          <option value="">keinem bestimmten Kapitel</option>
+          {chapters.map((c, i) => <option key={i} value={i}>{c.label}</option>)}
+        </select>
+      </label>
+      {s && (
+        <div className="hl-chips wrap">
+          <button className={`hl-chip ${s.after ? 'active' : ''}`} aria-pressed={s.after} onClick={() => pick(s.pos, true)}>Erst nach dem Kapitel zeigen</button>
+          <button className={`hl-chip ${s.after ? '' : 'active'}`} aria-pressed={!s.after} onClick={() => pick(s.pos, false)}>Schon ab Kapitelanfang</button>
+        </div>
+      )}
+      <p className="small">{s ? 'Bis dahin ist das Bild überall verdeckt. Danach zeigt die App es dir beim Lesen.' : 'Wähle ein Kapitel, damit das Bild nichts verrät.'}</p>
+    </div>
+  )
+}
+// Lesestand weit genug? place: { index, fraction }
+export function sceneReached(img, place) {
+  const s = img.scene
+  if (!s) return true
+  if (!place) return false
+  if (!s.after) return place.index >= s.index
+  return s.next != null ? place.index >= s.next : place.fraction >= 0.98
 }
 
 // Kleine Vorschaubilder; antippen = Vollbild

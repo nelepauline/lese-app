@@ -160,7 +160,7 @@ const pick = (obj, keys) => Object.fromEntries(keys.map(k => [k, obj?.[k] ?? '']
 
 // Angaben zu einem Bild (ohne den Inhalt)
 const imageInfo = i => ({
-  name: i.name, kind: i.kind ?? '', links: i.links ?? [], pins: i.pins ?? [], ...(i.from ? { from: i.from } : {}),
+  name: i.name, kind: i.kind ?? '', links: i.links ?? [], pins: i.pins ?? [], scene: i.scene ?? null, sceneSeen: !!i.sceneSeen, ...(i.from ? { from: i.from } : {}),
   createdAt: i.createdAt, updatedAt: i.updatedAt,
 })
 

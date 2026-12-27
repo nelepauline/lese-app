@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import Sheet from '../components/Sheet.jsx'
 import { colorOf, reactionEmoji } from '../services/highlights.js'
 import { isLinked } from '../services/bookImages.js'
-import { useBlobUrls } from './ImageLinks.jsx'
+import { ImageStrip, useBlobUrls } from './ImageLinks.jsx'
 import { percent, timeAgo } from '../lib/format.js'
 
 function CastList({ cast, images, onEntity, empty }) {
@@ -31,9 +31,10 @@ function CastList({ cast, images, onEntity, empty }) {
 }
 
 // Reiter „Kapitel“ im Notizbuch
-export function ChapterTab({ index, entities, limit, here, images, onEntity, onRecap }) {
+export function ChapterTab({ index, entities, limit, here, images, targets, onImages, onEntity, onRecap }) {
   const [res, setRes] = useState(null)
   const [full, setFull] = useState(false)
+  const scenes = images.filter(i => !i.fromBook && i.scene && here >= i.scene.index && (i.scene.next == null || here < i.scene.next))
   useEffect(() => {
     let alive = true
     index.cast(entities, limit, { at: here, full }).then(r => { if (alive) setRes(r) }).catch(() => { if (alive) setRes({ label: '', cast: [] }) })
@@ -47,6 +48,7 @@ export function ChapterTab({ index, entities, limit, here, images, onEntity, onR
         <CastList cast={res.cast} images={images} onEntity={onEntity}
           empty={entities.length ? 'Bis hierhin noch niemand, den du markiert hast.' : 'Markiere im Text eine Person oder einen Ort. Dann stehen sie hier.'} />
       )}
+      {scenes.length > 0 && <><h3>Bilder zu diesem Kapitel</h3><ImageStrip images={scenes} targets={targets} onChanged={onImages} /></>}
       {res?.partial && !full && <button className="btn small" onClick={() => setFull(true)}>Ganzes Kapitel zeigen (kann etwas verraten)</button>}
     </div>
   )

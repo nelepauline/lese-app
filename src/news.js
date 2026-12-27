@@ -3,6 +3,11 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.14', date: '2026-12-27', items: [
+      'Fanart ohne Spoiler: Ordne ein Bild einem Kapitel zu. Es bleibt verdeckt, bis du so weit gelesen hast, und erscheint dann von selbst.',
+    ],
+  },
+  {
     version: '1.13', date: '2026-12-27', items: [
       'Personen und Orte: einmal markieren, dann sind sie überall farbig. Antippen zeigt alle Stellen bis zu deinem Lesestand, Bilder und Beziehungen.',
       'Bilder im Buch antippen und heranzoomen, Karten mit Stecknadeln versehen und direkt auf der Seite zeichnen. Nach einer Pause hilft „Was bisher geschah“.',

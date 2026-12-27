@@ -1486,3 +1486,9 @@ textarea.input { resize: vertical; font: inherit; font-size: 16px; line-height: 
 .recap-note { margin-top: 2px; }
 .recap-text { font-family: "Iowan Old Style", Georgia, serif; line-height: 1.5; margin: 0 0 4px; }
 @media (max-width: 430px) { .nb-tabs button { padding-left: 4px; padding-right: 4px; font-size: 13px; } }
+
+.scene-picker label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.scene-picker .input { background: #222; color: #eee; border-color: #444; }
+.scene-picker .hl-chips { margin-top: 10px; }
+.scene-picker .small { margin: 8px 0 0; color: #bbb; }
+.img-grid .img-locked { display: grid; place-items: center; aspect-ratio: 1; font-size: 28px; background: var(--surface-2); border-radius: 10px; }

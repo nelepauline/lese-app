@@ -1,11 +1,11 @@
 // Notizbuch im Reader: Markierungen (nach Kategorie, gleiche Namen
 // zusammengefasst), Lesezeichen und eigene Bilder (z. B. Karten).
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import Sheet from '../components/Sheet.jsx'
 import Icon from '../components/Icon.jsx'
 import { BookmarkList } from './BookmarksPanel.jsx'
 import CategoryEditor from './CategoryEditor.jsx'
-import { SavedImageViewer, ImageStrip, linkTargets, useBlobUrls } from './ImageLinks.jsx'
+import { BookContext, SavedImageViewer, ImageStrip, linkTargets, useBlobUrls } from './ImageLinks.jsx'
 import { cleanName } from './mentions.js'
 import { colorOf, REACTIONS, reactionEmoji, groupKey } from '../services/highlights.js'
 import { listImages, addImage, isLinked } from '../services/bookImages.js'
@@ -54,7 +54,8 @@ export function HighlightOverview({ highlights, categories, onSelect, onOpen, on
   const loadImages = () => Promise.all(bookIds.split('|').filter(Boolean).map(listImages)).then(l => setImages(l.flat()))
   useEffect(() => { loadImages() }, [bookIds]) // eslint-disable-line react-hooks/exhaustive-deps
   const targets = useMemo(() => linkTargets(highlights, categories), [highlights, categories])
-  const pics = { of: (catId, key) => images.filter(i => isLinked(i, catId, key)), targets, changed: () => { loadImages(); onImages?.() } }
+  const book = useContext(BookContext)
+  const pics = { of: (catId, key) => images.filter(i => !book?.locked(i) && isLinked(i, catId, key)), targets, changed: () => { loadImages(); onImages?.() } }
   const [catFilter, setCatFilter] = useState('all')
   const [reaction, setReaction] = useState('')
   const [open, setOpen] = useState(null) // aufgeklappte Gruppe
@@ -196,6 +197,11 @@ function ImageGallery({ bookId, targets, onGoTo, onImages }) {
   const input = useRef()
   const urls = useBlobUrls(images)
   const cur = images.find(i => i.id === viewing)
+  const book = useContext(BookContext)
+  const openImage = img => {
+    if (book?.locked(img) && !confirm(`Dieses Bild gehört zu „${img.scene.label}“ und kann etwas verraten. Trotzdem ansehen?`)) return
+    setViewing(img.id)
+  }
 
   const reload = () => listImages(bookId).then(setImages)
   useEffect(() => { reload() }, [bookId]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -212,13 +218,13 @@ function ImageGallery({ bookId, targets, onGoTo, onImages }) {
 
   return (
     <div className="nb-images">
-      <p className="muted small pad">Zeichnungen und Karten aus dem Buch: im Text antippen und speichern. Eigene Bilder fügst du hier hinzu.</p>
+      <p className="muted small pad">Zeichnungen und Karten aus dem Buch: im Text antippen und speichern. Eigene Bilder und Fanart fügst du hier hinzu. Mit „Kapitel“ bleibt ein Bild verdeckt, bis du so weit bist.</p>
       <ul className="img-grid">
         {images.map(img => (
           <li key={img.id}>
-            <button onClick={() => setViewing(img.id)}>
-              <img src={urls.get(img.id)} alt="" />
-              <span>{img.kind === 'map' ? '🗺 ' : ''}{img.name}</span>
+            <button onClick={() => openImage(img)}>
+              {book?.locked(img) ? <><span className="img-locked">🔒</span><span>{img.scene.label}</span></>
+                : <><img src={urls.get(img.id)} alt="" /><span>{img.kind === 'map' ? '🗺 ' : ''}{img.name}</span></>}
             </button>
           </li>
         ))}

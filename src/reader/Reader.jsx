@@ -22,10 +22,10 @@ import EntitySheet from './EntitySheet.jsx'
 import ImageViewer from './ImageViewer.jsx'
 import MapViewer from './MapViewer.jsx'
 import InkLayer from './InkLayer.jsx'
-import { linkTargets, SavedImageViewer, BookContext } from './ImageLinks.jsx'
+import { linkTargets, SavedImageViewer, BookContext, sceneReached, useBlobUrls } from './ImageLinks.jsx'
 import { ChapterTab, RecapSheet } from './ChapterCast.jsx'
 import { buildEntities, buildMatcher, namesInDoc, textIndex, earlierNotes, entityId, blocksOf, pointIn } from './mentions.js'
-import { listImages, addImage } from '../services/bookImages.js'
+import { listImages, addImage, updateImage } from '../services/bookImages.js'
 import { listInks, saveInk, removeInk, drawInk, fontSizeAt } from '../services/inks.js'
 import ReadaloudBar from './ReadaloudBar.jsx'
 import ListenView from './ListenView.jsx'
@@ -723,7 +723,32 @@ export default function Reader({ id }) {
   const entities = useMemo(() => buildEntities([...highlights, ...earlier.highlights], categories), [highlights, earlier, categories])
   const entitiesRef = useRef(entities)
   entitiesRef.current = entities
-  const allImages = useMemo(() => [...images, ...earlier.images], [images, earlier])
+  // Szenen-Bilder (z. B. Fanart zu Kapitel 34) bleiben verdeckt, bis man so weit ist
+  const place = loc && { index: placeRef.current?.index ?? 0, fraction: loc.fraction }
+  const locked = img => !img.fromBook && !img.sceneSeen && !sceneReached(img, place)
+  const lockKey = images.map(i => locked(i) ? 1 : 0).join('')
+  const allImages = useMemo(() => [...images.filter(i => !locked(i)), ...earlier.images], [images, earlier, lockKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [sceneLater, setSceneLater] = useState([])   // „Später“ getippt
+  const [sceneOpen, setSceneOpen] = useState(null)
+  const newScenes = useMemo(() => ready ? images.filter(i => i.scene && !i.sceneSeen && !locked(i) && !sceneLater.includes(i.id)) : [], [images, lockKey, sceneLater, ready]) // eslint-disable-line react-hooks/exhaustive-deps
+  const sceneImage = images.find(i => i.id === sceneOpen)
+  const sceneUrls = useBlobUrls(useMemo(() => sceneImage ? [sceneImage] : [], [sceneImage]))
+  async function showScene(img) {
+    await updateImage(img, { sceneSeen: true })
+    await reloadImages()
+    setSceneOpen(img.id)
+  }
+  const chapterList = useMemo(() => {
+    const out = []
+    const walk = items => { for (const it of items ?? []) {
+      let index
+      try { index = viewRef.current?.resolveNavigation(it.href)?.index } catch { /* egal */ }
+      if (index != null && it.label?.trim()) out.push({ label: it.label.trim(), index })
+      walk(it.subitems)
+    } }
+    walk(toc)
+    return out
+  }, [toc])
   const maps = useMemo(() => allImages.filter(i => i.kind === 'map'), [allImages])
   const targets = useMemo(() => linkTargets(highlights, categories), [highlights, categories])
   const reloadImages = () => listImages(id).then(setImages)
@@ -777,9 +802,10 @@ export default function Reader({ id }) {
     setRecap({ limit: limitOf(placeRef.current, true) ?? { index: 0, block: 0, offset: 0 }, loc })
   }
   const bookContext = {
+    chapters: chapterList, locked,
     here: () => ({ cfi: loc?.startCfi ?? loc?.cfi, chapter: loc?.chapter ?? '' }),
-    goTo: cfi => { setMapsOpen(false); setBookImage(null); setEntityOpen(null); goTo(cfi) },
-    openEntity: (catId, name) => { setMapsOpen(false); setBookImage(null); openEntityFor(catId, name) },
+    goTo: cfi => { setMapsOpen(false); setBookImage(null); setSceneOpen(null); setEntityOpen(null); goTo(cfi) },
+    openEntity: (catId, name) => { setMapsOpen(false); setBookImage(null); setSceneOpen(null); openEntityFor(catId, name) },
   }
 
   // ---- Bilder aus dem Buch ----
@@ -1221,6 +1247,20 @@ export default function Reader({ id }) {
         </div>
       )}
 
+      {newScenes[0] && !sceneImage && !recapOffer && !offer && !pairOffer && !selection && !reactFor && !panel && !drawing && (
+        <div className="sync-offer" role="status">
+          <p><strong>Dein Bild zu „{newScenes[0].scene.label}“</strong><span className="muted">Du bist jetzt weit genug. Es verrät nichts mehr.</span></p>
+          <div className="sync-offer-actions">
+            <button className="btn" onClick={() => setSceneLater(l => [...l, newScenes[0].id])}>Später</button>
+            <button className="btn btn-primary" onClick={() => showScene(newScenes[0])}>Ansehen</button>
+          </div>
+        </div>
+      )}
+      {sceneImage && (
+        <SavedImageViewer image={sceneImage} url={sceneUrls.get(sceneImage.id)} targets={targets} onClose={() => setSceneOpen(null)}
+          onChanged={n => { if (!n) setSceneOpen(null); reloadImages() }} />
+      )}
+
       {offer && <SyncOffer offer={offer} onJump={() => answerOffer(true)} onStay={() => answerOffer(false)} />}
 
       {settings.flow === 'scrolled' && chrome && (edge === 'start' || edge === 'both') && (
@@ -1285,7 +1325,7 @@ export default function Reader({ id }) {
           onOpenHighlight={h => { setPanel(null); setHlSheet({ h }) }} onSearch={searchFor}
           onEntity={openEntityFor} onImages={reloadImages}
           chapter={indexRef.current && <ChapterTab index={indexRef.current} entities={entityList} limit={readLimit()} here={viewRef.current?.renderer?.getContents?.()[0]?.index}
-            images={allImages} onEntity={eid => openEntityRef.current(eid)} onRecap={openRecap} />} />
+            images={allImages} targets={targets} onImages={reloadImages} onEntity={eid => openEntityRef.current(eid)} onRecap={openRecap} />} />
       )}
       {hlSheet && (
         <HighlightSheet key={hlSheet.h.id} highlight={hlSheet.h} categories={categories} autoFocusNote={hlSheet.note}
