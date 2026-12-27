@@ -761,17 +761,25 @@ export default function Library() {
     return { ...g, series: s, items: extra.length ? [...g.books, ...extra].sort((a, b) => nr(a) - nr(b) || 0) : g.books }
   })
   const howMany = (n, one) => n === 1 ? one : n
-  // „Reihe mit 3 Bänden, davon einer noch unveröffentlicht“
+  // Nur bei „Text“ (also vor allem langen Reihen): „Reihe mit 20 Bänden, davon einer noch unveröffentlicht“.
+  // Sonst sagen es schon die Cover.
   function groupInfo(g) {
     const s = g.series
     if (!s) return null
-    const nums = list => list.map(v => v.n).join(', ')
+    // 2, 3, 4, 7 → „2–4, 7“
+    const nums = list => list.reduce((runs, { n }) => {
+      const last = runs.at(-1)
+      if (last && n === last[1] + 1) last[1] = n
+      else runs.push([n, n])
+      return runs
+    }, []).map(([from, to]) => from === to ? from : to === from + 1 ? `${from}, ${to}` : `${from}–${to}`).join(', ')
     const soon = s.missing.filter(v => !v.out), out = s.missing.filter(v => v.out)
+    const menu = seriesMenu === g.name
+    if (s.show !== 'text' && !menu) return null
     return (
       <div className="series-info">
-        {s.show !== 'hide' && <p>Reihe mit {s.vols.length} Bänden{s.planned ? `, davon ${howMany(s.planned, 'einer')} noch unveröffentlicht` : s.done ? ', abgeschlossen' : ', alle erschienen'}</p>}
-        <button className="icon-btn small" onClick={() => setSeriesMenu(m => m === g.name ? null : g.name)} aria-expanded={seriesMenu === g.name} aria-label={`Anzeige der Reihe „${g.name}“`}><Icon name="more" size={16} /></button>
-        {seriesMenu === g.name && (
+        {s.show === 'text' && <p>Reihe mit {s.vols.length} Bänden{s.planned ? `, davon ${howMany(s.planned, 'einer')} noch unveröffentlicht` : s.done ? ', abgeschlossen' : ', alle erschienen'}</p>}
+        {menu && (
           <div className="hl-chips wrap series-menu">
             <span className="muted small">Fehlende Bände</span>
             {[['covers', 'als Cover'], ['text', 'nur als Text'], ['hide', 'nicht zeigen']].map(([k, label]) => (
@@ -970,7 +978,9 @@ export default function Library() {
 
       {groups.map((g, gi) => (
         <section key={g.name ?? 'all'} className="book-group">
-          {g.name && <h2 className="group-title">{g.name} <span className="muted">{g.books.length}</span></h2>}
+          {g.name && <h2 className="group-title">{g.name} <span className="muted">{g.books.length}</span>
+            {g.series && (g.series.missing.length > 0 || g.series.show === 'text') && <button className="icon-btn small" onClick={() => setSeriesMenu(m => m === g.name ? null : g.name)} aria-expanded={seriesMenu === g.name} aria-label={`Anzeige der Reihe „${g.name}“`}><Icon name="more" size={16} /></button>}
+          </h2>}
           {groupInfo(g)}
           {renderGroup(g.items ?? g.books, gi)}
         </section>

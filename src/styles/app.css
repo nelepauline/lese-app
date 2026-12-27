@@ -1558,8 +1558,7 @@ input.img-viewer-name { width: 0; }
 /* ===== Reihen mit Platzhaltern ===== */
 .series-info { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin: -6px 0 10px; }
 .series-info p { margin: 0; font-size: 14px; flex: 0 1 auto; min-width: 0; }
-.series-info > p:first-child { max-width: calc(100% - 40px); }
-.series-info > .icon-btn { margin: -4px 0; }
+.group-title .icon-btn { margin: -8px 0 -8px 4px; vertical-align: middle; }
 .series-menu, .series-missing { width: 100%; align-items: center; }
 .series-menu { padding: 6px 0; }
 .volume-cover { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px; padding: 10px 6px; text-align: center; background: var(--surface-2); color: var(--muted); border: 1.5px solid var(--line); box-shadow: none !important; overflow: hidden; }

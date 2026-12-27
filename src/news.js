@@ -3,6 +3,11 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.17', date: '2026-12-27', items: [
+      'Reihen: Kurze Reihen zeigen nur noch die Cover. Fehlen dir sehr viele Bände, steht dort stattdessen ein kurzer Text.',
+    ],
+  },
+  {
     version: '1.16', date: '2026-12-27', items: [
       'Bücher zum Mitlesen: Nach einer Pause geht es direkt am Sperrbildschirm oder im Auto weiter, bis zu 30 Minuten lang. Dazu gibt es den Auto-Modus.',
       'Füge schon gelesene Bände einer Reihe hinzu und nutze ihr Wissen im nächsten Band (Wissensbuch → „Frühere Bände“). Der Bücherschrank 2026 zählt nur noch Hardcover.',
