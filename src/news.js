@@ -3,6 +3,11 @@
 // zugleich die Version, die in den Einstellungen steht.
 export const NEWS = [
   {
+    version: '1.19', date: '2026-12-28', items: [
+      'Hörbücher und Bücher zum Mitlesen: Weiterhören nach einer Pause ist neu gebaut, damit Play im Auto, mit AirPods und am Sperrbildschirm zuverlässiger geht.',
+    ],
+  },
+  {
     version: '1.18', date: '2026-12-27', items: [
       'Gelesen: Bücher von Hardcover und deine eigenen Dateien stehen nicht mehr doppelt da. Falls doch, führst du sie mit „Mit Buch zusammenführen“ selbst zusammen.',
     ],

@@ -37,6 +37,7 @@ import Progress from '../components/Progress.jsx'
 import { robustResolver } from './anchors.js'
 import { useAudio } from '../player/AudioProvider.jsx'
 import * as mediaSession from '../player/mediaSession.js'
+import { letSleep } from '../player/keepAwake.js'
 import SyncOffer from '../components/SyncOffer.jsx'
 import { checkForNewerPosition, noteBookmarkDeleted, scheduleSync, useSyncState } from '../services/sync/sync.js'
 import { startTracking } from '../services/stats.js'
@@ -1135,7 +1136,7 @@ export default function Reader({ id }) {
     show()
     const skip = d => raRef.current?.seekBy(d)
     mediaSession.setHandlers({
-      play: () => raRef.current?.play(),
+      play: () => raRef.current?.remotePlay(),
       pause: () => raRef.current?.remotePause(),
       stop: () => raRef.current?.pause(),
       // ⏮ ⏭ am Lenkrad: 30 Sekunden statt nur einen Satz
@@ -1171,6 +1172,7 @@ export default function Reader({ id }) {
   }
   function raClose() {
     raRef.current?.pause()
+    letSleep('readaloud')
     hideSentence()
     setRaSleep(null)
     raRef.current?.sleepAtChapterEnd(false)

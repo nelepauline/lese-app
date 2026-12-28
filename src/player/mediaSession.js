@@ -56,24 +56,3 @@ export function blobToDataUrl(blob) {
     r.readAsDataURL(blob)
   })
 }
-
-// ---- Pause im Hintergrund „wach halten“ ----
-// iPhone/iPad legen eine Web-App kurz nach dem Pausieren schlafen. Dann kommt
-// „Weiter“ von AirPods oder Sperrbildschirm erst an, wenn man die App wieder
-// öffnet. Darum: Wird bei ausgeschaltetem Bildschirm pausiert, läuft statt des
-// Hörbuchs eine Weile lautlose Stille weiter – so bleibt die App wach und
-// „Weiter“ funktioniert sofort. Nach HOLD_MS wird wirklich angehalten.
-export const HOLD_MS = 30 * 60_000
-let silenceUrl = null
-export function silence() {
-  if (silenceUrl) return silenceUrl
-  // 1 Sekunde Stille als WAV (8 kHz, 16 Bit, mono)
-  const rate = 8000, n = rate, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf)
-  const str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)))
-  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ')
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true)
-  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true)
-  str(36, 'data'); v.setUint32(40, n * 2, true)
-  silenceUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }))
-  return silenceUrl
-}

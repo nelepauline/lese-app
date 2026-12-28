@@ -9,6 +9,7 @@ import { SyncSection, HardcoverSection, BackupSection } from '../library/SyncPan
 import { listBooks, dumpStore, requestPersistentStorage } from '../db/db.js'
 import { fileSize } from '../lib/format.js'
 import { NEWS, CURRENT, newsDate } from '../news.js'
+import { readLog } from '../player/keepAwake.js'
 import { NewsList } from '../components/NewsCard.jsx'
 import PinDialog from '../components/PinDialog.jsx'
 import { usePrivate } from '../services/privateMode.js'
@@ -55,6 +56,8 @@ export default function SettingsScreen() {
         <summary>Version {CURRENT.version} <span className="muted small">vom {newsDate(CURRENT.date)}</span></summary>
         <NewsList news={NEWS.slice(0, 5)} showVersion />
       </details>
+
+      <AudioLog />
 
       <p className="muted small stats-foot">Darstellung, Farbschema und Sortierung findest du in der Bibliothek unter „Ansicht“,
         die Leseeinstellungen im Buch unter „Aa“.</p>
@@ -145,6 +148,22 @@ function StorageInfo() {
         <button className="btn small" onClick={async () => { await requestPersistentStorage(); load() }}>Speicher vor dem Aufräumen schützen</button>
       )}
     </div>
+  )
+}
+
+// Falls Pause/Weiter am Sperrbildschirm oder im Auto hakt: was zuletzt passiert ist
+function AudioLog() {
+  const [lines, setLines] = useState([])
+  const [copied, setCopied] = useState(false)
+  return (
+    <details className="more-section" onToggle={e => { if (e.currentTarget.open) { setLines(readLog()); setCopied(false) } }}>
+      <summary className="muted small">Hör-Protokoll</summary>
+      <p className="muted small">Hilft bei der Fehlersuche, wenn Pause und Weiter nicht klappen. Bleibt auf diesem Gerät und enthält keine Buchtitel.</p>
+      {lines.length ? <>
+        <button className="btn small" onClick={() => navigator.clipboard.writeText(lines.join('\n')).then(() => setCopied(true), () => {})}>{copied ? 'Kopiert' : 'Kopieren'}</button>
+        <ol className="audio-log muted small">{lines.map((l, i) => <li key={i}>{l}</li>)}</ol>
+      </> : <p className="muted small">Noch nichts aufgezeichnet.</p>}
+    </details>
   )
 }
 

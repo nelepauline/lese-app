@@ -87,14 +87,14 @@ const SECTIONS = [
       ['Lesen, Mitlesen, Hören', 'Bei Büchern mit eingebautem Ton (z. B. von Storyteller) gibt es drei Arten: nur lesen wie immer – ▶ oben = Mitlesen (der gesprochene Satz wird markiert, die Seite blättert von selbst) – 🎧 oben = nur hören mit großer Hörbuch-Ansicht (z. B. im Auto).'],
       ['Mitlesen', 'Startet beim ersten Satz der aktuellen Seite. Einen Satz antippen → ab dort weiterlesen (z. B. wenn du kurz nicht zugehört hast). Leiste unten: Satz zurück / vor, Pause, Geschwindigkeit (1×), Sleep-Timer (Mond), 🎧 = zur Hör-Ansicht, ✕ = beenden.'],
       ['Nur hören', 'Cover, Kapitel, 30 Sek. vor/zurück, Kapitel vor/zurück, Kapitelliste, Geschwindigkeit, Sleep-Timer. „Mitlesen“ oben rechts bringt dich genau zum Satz, der gerade läuft. Läuft auch bei gesperrtem Bildschirm, aber nur solange das Buch offen ist. Das Auto-Symbol oben zeigt riesige Knöpfe und „Merken“.'],
-      ['Pause am Sperrbildschirm oder im Auto', 'Du pausierst bei gesperrtem Bildschirm? Dann kannst du 30 Minuten lang von dort, im Auto oder mit den AirPods weiterhören. Danach musst du die App kurz öffnen. Die Tasten für vor und zurück am Lenkrad springen 30 Sekunden.'],
+      ['Pause am Sperrbildschirm oder im Auto', 'Nach einer Pause kannst du 30 Minuten lang am Sperrbildschirm, im Auto oder mit den AirPods weiterhören, egal wo du pausiert hast. Danach musst du die App kurz öffnen. Hakt es trotzdem: Einstellungen → „Hör-Protokoll“ zeigt, was zuletzt passiert ist. Die Tasten für vor und zurück am Lenkrad springen 30 Sekunden.'],
       ['Zum Hörbuch wechseln', 'Beim Buchpaar: Kopfhörer-Symbol oben – das Hörbuch startet an derselben Stelle.'],
     ],
   },
   {
     title: 'Hören', icon: '🎧', items: [
       ['Bedienung', '30 Sekunden vor/zurück, Kapitel, Geschwindigkeit. Läuft auch bei gesperrtem Bildschirm (Steuerung im Sperrbildschirm).'],
-      ['Pause mit AirPods', 'Bei ausgeschaltetem Bildschirm über AirPods oder Sperrbildschirm pausiert, bleibt die App 30 Minuten „wach“ – so geht Weiterspielen direkt über die AirPods. Danach (oder wenn du die App öffnest) ist es eine normale Pause.'],
+      ['Pause mit AirPods', 'Nach dem Pausieren bleibt die App 30 Minuten „wach“, so geht Weiterspielen direkt über die AirPods, das Auto oder den Sperrbildschirm. Spielst du in der Pause etwas in einer anderen App ab, musst du Lesezeit danach kurz öffnen.'],
       ['Sleep-Timer', 'Mond-Knopf: 5–90 Minuten oder „Ende des Kapitels“.'],
       ['Markieren', '„Markieren“ merkt die aktuelle Stelle (etwas zurück, damit der Moment nicht verpasst ist) – mit Kategorie und Notiz.'],
       ['Auto-Modus', 'Auto-Symbol: riesige Knöpfe für unterwegs.'],

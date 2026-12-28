@@ -1585,3 +1585,4 @@ input.img-viewer-name { width: 0; }
 .chrome-hidden .chapter-step:disabled { opacity: .12; }
 
 .read-merge { display: flex; flex-direction: column; gap: 6px; padding: 0 16px 12px; }
+.audio-log { list-style: none; margin: 10px 0 0; padding: 0; user-select: text; -webkit-user-select: text; }

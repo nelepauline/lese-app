@@ -7,7 +7,7 @@
 // Elemente, die einmal per Tippen gestartet wurden – so läuft es auch beim
 // nächsten Kapitel und im Sperrbildschirm weiter.
 
-import { HOLD_MS, silence } from '../player/mediaSession.js'
+import { stayAwake, rest, letSleep, remotePause, checkMoves, note } from '../player/keepAwake.js'
 
 const SMIL_NS = 'http://www.w3.org/ns/SMIL'
 // winzige stille WAV-Datei: wird beim ersten Tippen abgespielt, um den Ton freizuschalten
@@ -45,10 +45,6 @@ export function createReadaloud(book, { onHighlight, onUnhighlight, onState, onS
   let wantPlaying = false
   let switching = null           // Promise, solange eine neue Datei geladen wird
   let destroyed = false
-  let hold = null                // { time, url, timer }: Pause bei gesperrtem Bildschirm, lautlose Stille hält die App wach
-  let releasing = null
-  const now = () => hold ? hold.time : audio.currentTime
-  const hidden = () => document.visibilityState === 'hidden'
 
   async function loadSection(index) {
     if (cache.has(index)) return cache.get(index)
@@ -112,47 +108,6 @@ export function createReadaloud(book, { onHighlight, onUnhighlight, onState, onS
     try { await job } finally { if (switching === job) { switching = null; onLoading?.(false) } }
   }
 
-  // Pause am Sperrbildschirm (Auto, AirPods): iPhone und iPad legen die App sonst
-  // schlafen, und „Weiter“ kommt erst an, wenn man sie öffnet
-  function startHold() {
-    if (hold || !currentUrl || destroyed) return
-    const h = hold = { time: audio.currentTime, url: currentUrl, timer: setTimeout(() => release(), HOLD_MS) }
-    wantPlaying = false
-    onState?.(false)
-    audio.loop = true
-    audio.src = silence()
-    audio.play().catch(() => { if (hold === h) release() })
-  }
-  // Stille beenden und den Ton des Buchs wieder an die alte Stelle setzen
-  function release() {
-    if (!hold) return releasing ?? Promise.resolve()
-    const h = hold
-    clearTimeout(h.timer)
-    const job = (async () => {
-      audio.loop = false
-      audio.src = h.url
-      await new Promise(res => {
-        audio.addEventListener('loadedmetadata', res, { once: true })
-        audio.addEventListener('error', res, { once: true })
-      })
-      if (destroyed) return
-      audio.currentTime = h.time
-      audio.playbackRate = rate
-    })()
-    releasing = switching = job
-    hold = null
-    return job.finally(() => { if (switching === job) switching = null; if (releasing === job) releasing = null })
-  }
-  // Springen, während die Pause wach gehalten wird: danach weiter wach halten
-  const awake = fn => async (...args) => {
-    const held = !!hold
-    if (held || releasing) await release()
-    await fn(...args)
-    if (held && !wantPlaying && hidden()) startHold()
-  }
-  const onVisible = () => { if (!hidden() && hold) release() }   // App wieder offen → normale Pause
-  document.addEventListener('visibilitychange', onVisible)
-
   function highlight() {
     const it = current()
     if (it) onHighlight?.(it, section)
@@ -200,6 +155,7 @@ export function createReadaloud(book, { onHighlight, onUnhighlight, onState, onS
     unhighlight()
     wantPlaying = false
     audio.pause()
+    rest('readaloud')
     onState?.(false, 'end')
   }
 
@@ -207,7 +163,7 @@ export function createReadaloud(book, { onHighlight, onUnhighlight, onState, onS
 
   // Während des Abspielens: zum nächsten Satz weiterrücken
   audio.addEventListener('timeupdate', () => {
-    if (hold || switching || audio.paused || !items.length) return
+    if (switching || audio.paused || !items.length) return
     const t = audio.currentTime
     let j = i
     while (items[j + 1] && items[j + 1].src === currentSrc && items[j + 1].begin <= t + 0.05) j++
@@ -223,18 +179,19 @@ export function createReadaloud(book, { onHighlight, onUnhighlight, onState, onS
     }
   })
   audio.addEventListener('ended', () => {
-    if (hold || switching || !wantPlaying) return
+    if (switching || !wantPlaying) return
     if (items[i + 1]) goToItem(i + 1)
     else finishSection()
   })
-  audio.addEventListener('play', () => { if (!hold && wantPlaying) onState?.(true) })
+  audio.addEventListener('play', () => { if (wantPlaying) onState?.(true) })
   // Zeit im Kapitel für den Sperrbildschirm
-  for (const e of ['playing', 'seeked', 'ratechange']) audio.addEventListener(e, () => { if (!hold && !switching && items.length) onPosition?.(chapterTime(), rate) })
+  for (const e of ['playing', 'seeked', 'ratechange']) audio.addEventListener(e, () => { if (!switching && items.length) onPosition?.(chapterTime(), rate) })
   // Von außen pausiert (Anruf, Kopfhörer raus …) → als pausiert anzeigen
   audio.addEventListener('pause', () => {
-    if (hold) { if (!switching) release(); return }   // Stille von außen beendet (z. B. andere App spielt Musik)
     if (switching || audio.ended || !wantPlaying) return
+    note('Vorlesen von außen pausiert')
     wantPlaying = false
+    rest('readaloud')
     onState?.(false)
   })
 
@@ -250,27 +207,44 @@ export function createReadaloud(book, { onHighlight, onUnhighlight, onState, onS
 
   async function play(from) {
     unlock()
+    stayAwake('readaloud')
     wantPlaying = true
     try {
-      if (hold || releasing) { await release(); if (!wantPlaying || destroyed) return }
       if (from) await startSection(from.section, from.pick)
       else if (current()) {
         await useSrc(current().src)
         if (audio.currentTime < current().begin - 0.3 || audio.currentTime > current().end) audio.currentTime = current().begin
         highlight()
         await audio.play()
+        note('Vorlesen läuft')
+        checkMoves(audio, reload)
       } else await startSection(0)
     } catch (err) {
+      if (err?.name === 'AbortError' && !wantPlaying) return   // gleich wieder pausiert
+      note(`Vorlesen geht nicht: ${err?.name}`)
       wantPlaying = false
+      rest('readaloud')
       onState?.(false)
       onError?.(err)
     }
   }
 
+  // Ton hängt (iOS hat ihn freigegeben): Datei neu laden, an derselben Stelle weiter
+  async function reload() {
+    const it = current(), t = audio.currentTime
+    if (!it || destroyed || !wantPlaying) return
+    try {
+      currentSrc = null
+      await useSrc(it.src)
+      audio.currentTime = t
+      if (wantPlaying) await audio.play()
+    } catch (err) { note(`Neu laden geht nicht: ${err?.name}`); pause() }
+  }
+
   function pause() {
     wantPlaying = false
-    if (hold) release()
-    else audio.pause()
+    audio.pause()
+    rest('readaloud')
     onState?.(false)
   }
 
@@ -298,7 +272,7 @@ export function createReadaloud(book, { onHighlight, onUnhighlight, onState, onS
     const begin = list[0][0].begin
     const lastEnd = list.at(-1)[0].end
     const end = Number.isFinite(lastEnd) ? lastEnd : (audio.duration || begin)
-    return { pos: Math.max(0, Math.min(end - begin, now() - begin)), dur: Math.max(0, end - begin) }
+    return { pos: Math.max(0, Math.min(end - begin, audio.currentTime - begin)), dur: Math.max(0, end - begin) }
   }
 
   // An eine Zeit im Kapitel springen (Sekunden ab Kapitelanfang)
@@ -346,9 +320,7 @@ export function createReadaloud(book, { onHighlight, onUnhighlight, onState, onS
   function destroy() {
     destroyed = true
     wantPlaying = false
-    clearTimeout(hold?.timer)
-    hold = null
-    document.removeEventListener('visibilitychange', onVisible)
+    letSleep('readaloud')
     unhighlight()
     audio.pause()
     audio.removeAttribute('src')
@@ -358,17 +330,17 @@ export function createReadaloud(book, { onHighlight, onUnhighlight, onState, onS
 
   return {
     audio,
-    play, pause, next: awake(next), prev: awake(prev), setRate,
-    // Knöpfe am Sperrbildschirm, im Auto und an Kopfhörern. Bei laufender Stille
-    // schicken manche „Pause“, das heißt dann: weiterspielen
-    remotePause: () => hold ? play() : hidden() && wantPlaying ? startHold() : pause(),
-    get held() { return !!hold }, destroy, unlock,
+    play, pause, next, prev, setRate,
+    // Knöpfe am Sperrbildschirm, im Auto und an Kopfhörern
+    remotePlay: () => { note('Taste Play'); return play() },
+    remotePause: () => remotePause({ playing: wantPlaying, play: () => play(), pause }),
+    destroy, unlock,
     toggle: from => (wantPlaying ? pause() : play(from)),
     get playing() { return wantPlaying },
     get current() { return current() },
     get section() { return section },
     loadSection,
     sleepAtChapterEnd(on) { sleepAtChapterEnd = on },
-    chapterTime, seekChapter: awake(seekChapter), seekBy: awake(seekBy), playSection,
+    chapterTime, seekChapter, seekBy, playSection,
   }
 }
